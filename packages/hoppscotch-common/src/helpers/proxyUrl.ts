@@ -2,7 +2,7 @@ import { platform } from "~/platform"
 import * as E from "fp-ts/Either"
 
 // Default proxy URL
-export const DEFAULT_HOPP_PROXY_URL = "https://proxy.hoppscotch.io/"
+export const DEFAULT_HOPP_PROXY_URL = "https://hop.yasoon.org/proxy"
 
 // Mirrors the backend validateUrl regex (packages/hoppscotch-backend/src/utils.ts).
 // Keep these in sync — the backend rejects PROXY_APP_URL values that don't match.

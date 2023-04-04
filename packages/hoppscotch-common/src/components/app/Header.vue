@@ -28,7 +28,7 @@
           >
             <HoppButtonSecondary
               class="!font-bold uppercase tracking-wide !text-secondaryDark hover:bg-primaryDark focus-visible:bg-primaryDark"
-              :label="t('app.name')"
+              label="yasoon hop"
               :icon="IconChevronDown"
               reverse
             />
@@ -59,7 +59,7 @@
           <HoppButtonSecondary
             v-else
             class="!font-bold uppercase tracking-wide !text-secondaryDark hover:bg-primaryDark focus-visible:bg-primaryDark"
-            :label="t('app.name')"
+            label="yasoon hop"
             to="/"
           />
         </div>

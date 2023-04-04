@@ -130,10 +130,10 @@ export const getDefaultSettings = (): SettingsDef => {
     THEME_COLOR: "indigo",
     BG_COLOR: "system",
     ENCODE_MODE: "enable",
-    TELEMETRY_ENABLED: true,
-    EXPAND_NAVIGATION: false,
+    TELEMETRY_ENABLED: false,
+    EXPAND_NAVIGATION: true,
     SIDEBAR: true,
-    SIDEBAR_ON_LEFT: false,
+    SIDEBAR_ON_LEFT: true,
     COLUMN_LAYOUT: true,
 
     HAS_OPENED_SPOTLIGHT: false,

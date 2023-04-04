@@ -1,25 +1,15 @@
 <template>
   <div>
     <div class="flex justify-between bg-primary">
-      <div class="flex">
-        <HoppButtonSecondary
-          v-tippy="{ theme: 'tooltip' }"
-          :title="EXPAND_NAVIGATION ? t('hide.sidebar') : t('show.sidebar')"
-          :icon="IconSidebar"
-          class="transform"
-          :class="{ '-rotate-180': !EXPAND_NAVIGATION }"
-          @click="EXPAND_NAVIGATION = !EXPAND_NAVIGATION"
-        />
-        <tippy interactive trigger="click" theme="popover">
-          <HoppButtonSecondary
-            v-tippy="{ theme: 'tooltip' }"
-            :title="t('settings.interceptor')"
-            :icon="IconShieldCheck"
-          />
-          <template #content>
-            <AppKernelInterceptor />
-          </template>
-        </tippy>
+      <div class="flex items-center" style="margin-left: 5px">
+        <HoppSmartLink
+          to="/settings"
+          style="height: 16px"
+          tabindex="0"
+          exact="false"
+        >
+          <component :is="IconSettings" class="svg-icons" />
+        </HoppSmartLink>
         <HoppButtonSecondary
           v-if="platform.platformFeatureFlags.cookiesEnabled ?? false"
           :label="t('app.cookies')"
@@ -151,13 +141,6 @@
           @click="invokeAction('flyouts.keybinds.toggle')"
         />
         <HoppButtonSecondary
-          v-if="navigatorShare"
-          v-tippy="{ theme: 'tooltip' }"
-          :icon="IconShare2"
-          :title="t('request.share')"
-          @click="nativeShare()"
-        />
-        <HoppButtonSecondary
           v-tippy="{ theme: 'tooltip' }"
           :title="COLUMN_LAYOUT ? t('layout.row') : t('layout.column')"
           :icon="IconColumns"
@@ -197,12 +180,10 @@
 import { ref } from "vue"
 import { version } from "~/../package.json"
 import IconCookie from "~icons/lucide/cookie"
-import IconSidebar from "~icons/lucide/sidebar"
 import IconZap from "~icons/lucide/zap"
-import IconShare2 from "~icons/lucide/share-2"
 import IconColumns from "~icons/lucide/columns"
 import IconSidebarOpen from "~icons/lucide/sidebar-open"
-import IconShieldCheck from "~icons/lucide/shield-check"
+import IconSettings from "~icons/lucide/settings"
 import IconBook from "~icons/lucide/book"
 import IconGithub from "~icons/lucide/github"
 import IconTwitter from "~icons/lucide/twitter"
@@ -223,31 +204,14 @@ const t = useI18n()
 const showDeveloperOptions = ref(false)
 const showCookiesModal = ref(false)
 
-const EXPAND_NAVIGATION = useSetting("EXPAND_NAVIGATION")
 const SIDEBAR = useSetting("SIDEBAR")
 const COLUMN_LAYOUT = useSetting("COLUMN_LAYOUT")
 const SIDEBAR_ON_LEFT = useSetting("SIDEBAR_ON_LEFT")
-
-const navigatorShare = !!navigator.share
 
 const currentUser = useReadonlyStream(
   platform.auth.getCurrentUserStream(),
   platform.auth.getCurrentUser()
 )
-
-const nativeShare = () => {
-  if (navigator.share) {
-    navigator
-      .share({
-        title: "Hoppscotch",
-        text: "Hoppscotch • Open source API development ecosystem - Helps you create requests faster, saving precious time on development.",
-        url: "https://hoppscotch.io",
-      })
-      .catch(console.error)
-  } else {
-    // fallback
-  }
-}
 
 const showDeveloperOptionModal = () => {
   if (currentUser.value) {

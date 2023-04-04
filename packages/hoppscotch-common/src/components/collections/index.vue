@@ -27,7 +27,6 @@
       />
     </div>
     <CollectionsMyCollections
-      v-if="collectionsType.type === 'my-collections'"
       :collections-type="collectionsType"
       :filtered-collections="filteredCollections"
       :filter-text="filterTexts"
@@ -74,65 +73,6 @@
       @update-collection-order="updateCollectionOrder"
     />
 
-    <CollectionsTeamCollections
-      v-else
-      :collections-type="collectionsType"
-      :team-collection-list="
-        filterTexts.length > 0 ? teamsSearchResults : teamCollections
-      "
-      :team-loading-collections="
-        filterTexts.length > 0
-          ? collectionsBeingLoadedFromSearch
-          : teamCollectionService.loadingCollections.value
-      "
-      :filter-text="filterTexts"
-      :export-loading="exportLoading"
-      :duplicate-request-loading="duplicateRequestLoading"
-      :duplicate-collection-loading="duplicateCollectionLoading"
-      :save-request="saveRequest"
-      :picked="picked"
-      :collection-move-loading="collectionMoveLoading"
-      :request-move-loading="requestMoveLoading"
-      @add-request="addRequest"
-      @add-folder="addFolder"
-      @collection-click="handleCollectionClick"
-      @duplicate-collection="duplicateCollection"
-      @duplicate-request="duplicateRequest"
-      @duplicate-response="duplicateResponse"
-      @drop-request="dropRequest"
-      @drop-collection="dropCollection"
-      @display-modal-add="displayModalAdd(true)"
-      @display-modal-import-export="displayModalImportExport(true)"
-      @edit-collection="editCollection"
-      @edit-folder="editFolder"
-      @edit-request="editRequest"
-      @edit-response="editResponse"
-      @edit-properties="editProperties"
-      @open-documentation="openDocumentation"
-      @open-request-documentation="openRequestDocumentation"
-      @create-mock-server="createTeamMockServer"
-      @export-data="exportData"
-      @expand-team-collection="expandTeamCollection"
-      @remove-collection="removeCollection"
-      @remove-folder="removeFolder"
-      @remove-request="removeRequest"
-      @remove-response="removeResponse"
-      @add-example="addExample"
-      @run-collection="
-        runCollectionHandler({
-          type: 'team-collections',
-          collectionID: $event.collectionID,
-          path: $event.path,
-        })
-      "
-      @share-request="shareRequest"
-      @select-request="selectRequest"
-      @sort-collections="sortCollections"
-      @select-response="selectResponse"
-      @select="selectPicked"
-      @update-request-order="updateRequestOrder"
-      @update-collection-order="updateCollectionOrder"
-    />
     <div
       class="py-15 hidden flex-1 flex-col items-center justify-center bg-primaryDark px-4 text-secondaryLight"
       :class="{
@@ -322,7 +262,7 @@ import * as O from "fp-ts/Option"
 import { flow } from "fp-ts/function"
 
 import yaml from "js-yaml"
-import { cloneDeep, debounce, isEqual } from "lodash-es"
+import { cloneDeep, isEqual } from "lodash-es"
 import { PropType, computed, nextTick, onMounted, ref, watch } from "vue"
 import { useReadonlyStream } from "~/composables/stream"
 import { defineActionHandler, invokeAction } from "~/helpers/actions"
@@ -364,8 +304,6 @@ import {
 import { TeamCollection } from "~/helpers/teams/TeamCollection"
 import { stripRefIdReplacer } from "~/helpers/import-export/export"
 import { hoppCollectionToOpenAPI } from "~/helpers/import-export/export/openapi"
-import TeamEnvironmentAdapter from "~/helpers/teams/TeamEnvironmentAdapter"
-import { TeamSearchService } from "~/helpers/teams/TeamsSearch.service"
 import { HoppInheritedProperty } from "~/helpers/types/HoppInheritedProperties"
 import { Picked } from "~/helpers/types/HoppPicked"
 import {
@@ -391,7 +329,6 @@ import {
   sortRESTFolder,
 } from "~/newstore/collections"
 
-import { useLocalState } from "~/newstore/localstate"
 import { currentReorderingStatus$ } from "~/newstore/reordering"
 import { platform } from "~/platform"
 import { PersistedOAuthConfig } from "~/services/oauth/oauth.service"
@@ -506,60 +443,11 @@ const currentEnvironmentValueService = useService(CurrentValueService)
 // Sorting service to get and set sort options for collections and folders
 const currentSortValuesService = useService(CurrentSortValuesService)
 
-// TeamList-Adapter
 const workspaceService = useService(WorkspaceService)
 const teamListAdapter = workspaceService.acquireTeamListAdapter(null)
-const REMEMBERED_TEAM_ID = useLocalState("REMEMBERED_TEAM_ID")
 
 // Team Collection Service
 const teamCollectionService = useService(TeamCollectionsService)
-const teamCollections = teamCollectionService.collections
-
-const teamEnvironmentAdapter = new TeamEnvironmentAdapter(undefined)
-
-const {
-  cascadeParentCollectionForPropertiesForSearchResults,
-  searchTeams,
-  teamsSearchResults,
-  teamsSearchResultsLoading,
-  expandCollection,
-  expandingCollections,
-} = useService(TeamSearchService)
-
-watch(teamsSearchResults, (newSearchResults) => {
-  if (newSearchResults.length === 1 && filterTexts.value.length > 0) {
-    expandCollection(newSearchResults[0].id)
-  }
-})
-
-const debouncedSearch = debounce(searchTeams, 400)
-
-const collectionsBeingLoadedFromSearch = computed(() => {
-  const collections = []
-
-  if (teamsSearchResultsLoading.value) {
-    collections.push("root")
-  }
-
-  collections.push(...expandingCollections.value)
-
-  return collections
-})
-
-watch(
-  filterTexts,
-  (newFilterText) => {
-    if (collectionsType.value.type === "team-collections") {
-      const selectedTeamID = collectionsType.value.selectedTeam?.teamID
-
-      selectedTeamID &&
-        debouncedSearch(newFilterText, selectedTeamID)?.catch(() => {})
-    }
-  },
-  {
-    immediate: true,
-  }
-)
 const persistenceService = useService(PersistenceService)
 
 const collectionPropertiesModalActiveTab = ref<RESTOptionTabs>("headers")
@@ -615,41 +503,6 @@ const switchToMyCollections = () => {
   collectionsType.value.selectedTeam = undefined
 }
 
-/**
- * right now, for search results, we rely on collection click + isOpen to expand the collection
- */
-const handleCollectionClick = (payload: {
-  collectionID: string
-  isOpen: boolean
-}) => {
-  if (
-    filterTexts.value.length > 0 &&
-    teamsSearchResults.value.length &&
-    payload.isOpen
-  ) {
-    expandCollection(payload.collectionID)
-    return
-  }
-}
-
-const expandTeamCollection = (collectionID: string) => {
-  if (filterTexts.value.length > 0 && teamsSearchResults.value) {
-    return
-  }
-
-  teamCollectionService.expandCollection(collectionID)
-}
-
-const updateSelectedTeam = (team: TeamWorkspace) => {
-  if (team) {
-    collectionsType.value.type = "team-collections"
-    collectionsType.value.selectedTeam = team
-    REMEMBERED_TEAM_ID.value = team.teamID
-    emit("update-team", team)
-    emit("update-collection-type", "team-collections")
-  }
-}
-
 const workspace = workspaceService.currentWorkspace
 
 // Used to switch collection type and team when user switch workspace in the global workspace switcher
@@ -659,9 +512,7 @@ watch(
     if (newWorkspace.type === "personal") {
       switchToMyCollections()
     } else if (newWorkspace.type === "team") {
-      updateSelectedTeam(newWorkspace)
-
-      teamEnvironmentAdapter.changeTeamID(newWorkspace.teamID)
+      switchToMyCollections()
     }
   },
   {
@@ -1249,20 +1100,6 @@ const createMockServer = (payload: {
       show: true,
       collectionID: collectionID,
       collectionName: payload.collection.name,
-    })
-  })
-}
-
-const createTeamMockServer = (payload: {
-  collectionID: string
-  collection: TeamCollection
-}) => {
-  // Import the mock server store dynamically to avoid circular dependencies
-  import("~/newstore/mockServers").then(({ showCreateMockServerModal$ }) => {
-    showCreateMockServerModal$.next({
-      show: true,
-      collectionID: payload.collectionID,
-      collectionName: payload.collection.title,
     })
   })
 }

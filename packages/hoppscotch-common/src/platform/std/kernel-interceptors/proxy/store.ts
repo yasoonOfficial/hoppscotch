@@ -33,7 +33,10 @@ async function buildDefaultSettings(): Promise<ProxySettings> {
   return {
     version: "v1",
     proxyUrl: await getDefaultProxyUrl(),
-    accessToken: import.meta.env.VITE_PROXYSCOTCH_ACCESS_TOKEN ?? "",
+    accessToken:
+      window.PROXY_ACCESS_TOKEN ??
+      import.meta.env.VITE_PROXYSCOTCH_ACCESS_TOKEN ??
+      "",
   }
 }
 
@@ -49,7 +52,10 @@ export class KernelInterceptorProxyStore extends Service {
   private readonly _settings = ref<ProxySettings>({
     version: "v1",
     proxyUrl: DEFAULT_HOPP_PROXY_URL,
-    accessToken: import.meta.env.VITE_PROXYSCOTCH_ACCESS_TOKEN ?? "",
+    accessToken:
+      window.PROXY_ACCESS_TOKEN ??
+      import.meta.env.VITE_PROXYSCOTCH_ACCESS_TOKEN ??
+      "",
   })
 
   private _resolveReady!: () => void
@@ -197,7 +203,11 @@ export class KernelInterceptorProxyStore extends Service {
    * non-reactive contexts (e.g. inside `execute()` in the interceptor service).
    */
   public getSettings(): ProxySettings {
-    return { ...this._settings.value }
+    return {
+      ...this._settings.value,
+      accessToken:
+        window.PROXY_ACCESS_TOKEN ?? this._settings.value.accessToken,
+    }
   }
 
   public async resetSettings(): Promise<void> {

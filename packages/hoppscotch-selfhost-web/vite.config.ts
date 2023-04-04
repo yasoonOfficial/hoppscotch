@@ -19,6 +19,10 @@ import legacy from "@vitejs/plugin-legacy"
 import ImportMetaEnv from "@import-meta-env/unplugin"
 
 const ENV = loadEnv("development", path.resolve(__dirname, "../../"), ["VITE_"])
+const META_ENV = {
+  ...ENV,
+  VITE_BASE_URL: ENV.VITE_BASE_URL || "http://localhost:3000",
+}
 
 export default defineConfig({
   envPrefix: process.env.HOPP_ALLOW_RUNTIME_ENV ? "VITE_BUILDTIME_" : "VITE_",
@@ -102,7 +106,7 @@ export default defineConfig({
   plugins: [
     Inspect(), // go to url -> /__inspect
     HtmlConfig({
-      metas: META_TAGS(ENV),
+      metas: META_TAGS(META_ENV),
     }),
     Vue(),
     Pages({
@@ -115,7 +119,7 @@ export default defineConfig({
           nuxtStyle: true,
           allowRobots: true,
           dest: ".sitemap-gen",
-          hostname: ENV.VITE_BASE_URL,
+          hostname: META_ENV.VITE_BASE_URL,
         })
       },
     }),
