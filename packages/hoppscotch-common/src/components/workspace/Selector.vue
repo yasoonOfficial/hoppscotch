@@ -27,7 +27,7 @@
             filled
             outline
             :icon="IconPlus"
-            @click="displayModalAdd(true)"
+            @click.stop="displayModalAdd(true)"
           />
         </template>
       </HoppSmartPlaceholder>
@@ -45,7 +45,7 @@
             outline
             filled
             class="ml-8 rounded !p-0.75"
-            @click="displayModalAdd(true)"
+            @click.stop="displayModalAdd(true)"
           />
         </div>
         <HoppSmartItem

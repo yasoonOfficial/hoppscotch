@@ -25,11 +25,13 @@ export declare global {
     PROXY_ACCESS_TOKEN?: string
     msal?: {
       PublicClientApplication: new (config: Record<string, unknown>) => {
-        getAllAccounts: () => Array<{ username?: string }>
-        getAccountByUsername: (username: string) => { username?: string } | null
+        getAllAccounts: () => Array<{ username?: string; name?: string }>
+        getAccountByUsername: (
+          username: string
+        ) => { username?: string; name?: string } | null
         loginPopup: (
           request: Record<string, unknown>
-        ) => Promise<{ account: { username?: string } | null }>
+        ) => Promise<{ account: { username?: string; name?: string } | null }>
         acquireTokenPopup: (
           request: Record<string, unknown>
         ) => Promise<{ accessToken: string }>

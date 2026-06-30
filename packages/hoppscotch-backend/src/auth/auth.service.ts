@@ -1,8 +1,10 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
+import { createPublicKey, verify } from 'crypto';
 import { MailerService } from 'src/mailer/mailer.service';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { UserService } from 'src/user/user.service';
 import { VerifyMagicDto } from './dto/verify-magic.dto';
+import { SignInYasoonDto } from './dto/signin-yasoon.dto';
 import * as argon2 from 'argon2';
 import * as bcrypt from 'bcrypt';
 import * as O from 'fp-ts/Option';
@@ -15,6 +17,8 @@ import {
   MAGIC_LINK_EXPIRED,
   USER_NOT_FOUND,
   INVALID_REFRESH_TOKEN,
+  INVALID_ACCESS_TOKEN,
+  AUTH_EMAIL_NOT_PROVIDED_BY_OAUTH,
 } from 'src/errors';
 import { validateEmail } from 'src/utils';
 import {
@@ -30,6 +34,37 @@ import { Origin } from './helper';
 import { ConfigService } from '@nestjs/config';
 import { InfraConfigService } from 'src/infra-config/infra-config.service';
 
+const YASOON_MICROSOFT_CLIENT_ID = 'd5953f6b-d93f-4d03-a95d-d39e9c96d842';
+const YASOON_MICROSOFT_TENANT_ID = '0e7219f7-4c4d-47e7-b98a-7b9b9de02b80';
+
+type MicrosoftTokenClaims = {
+  aud?: string;
+  email?: string;
+  exp?: number;
+  iss?: string;
+  name?: string;
+  nbf?: number;
+  oid?: string;
+  preferred_username?: string;
+  sub?: string;
+  tid?: string;
+  unique_name?: string;
+  upn?: string;
+};
+
+type MicrosoftJWK = JsonWebKey & {
+  kid?: string;
+  x5t?: string;
+};
+
+const decodeBase64UrlJSON = <T>(value: string): T =>
+  JSON.parse(Buffer.from(value, 'base64url').toString('utf8'));
+
+const unauthorized = (message: string = INVALID_ACCESS_TOKEN) => ({
+  message,
+  statusCode: HttpStatus.UNAUTHORIZED,
+});
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -40,6 +75,91 @@ export class AuthService {
     private readonly configService: ConfigService,
     private readonly infraConfigService: InfraConfigService,
   ) {}
+
+  private async verifyYasoonMicrosoftAccessToken(accessToken: string) {
+    try {
+      const [encodedHeader, encodedPayload, encodedSignature] =
+        accessToken.split('.');
+
+      if (!encodedHeader || !encodedPayload || !encodedSignature) {
+        return E.left(unauthorized());
+      }
+
+      const header = decodeBase64UrlJSON<{
+        alg?: string;
+        kid?: string;
+        x5t?: string;
+      }>(encodedHeader);
+      const claims = decodeBase64UrlJSON<MicrosoftTokenClaims>(encodedPayload);
+
+      const tenant =
+        this.configService.get<string>('INFRA.MICROSOFT_TENANT') ??
+        YASOON_MICROSOFT_TENANT_ID;
+      const clientId =
+        this.configService.get<string>('INFRA.MICROSOFT_CLIENT_ID') ??
+        YASOON_MICROSOFT_CLIENT_ID;
+      const allowedAudiences = new Set([clientId, `api://${clientId}`]);
+      const now = Math.floor(Date.now() / 1000);
+
+      if (
+        header.alg !== 'RS256' ||
+        !claims.aud ||
+        !allowedAudiences.has(claims.aud) ||
+        claims.tid !== tenant ||
+        (claims.exp && claims.exp <= now) ||
+        (claims.nbf && claims.nbf > now)
+      ) {
+        return E.left(unauthorized());
+      }
+
+      const email =
+        claims.preferred_username ??
+        claims.upn ??
+        claims.email ??
+        claims.unique_name;
+
+      if (!email || !validateEmail(email)) {
+        return E.left(unauthorized(AUTH_EMAIL_NOT_PROVIDED_BY_OAUTH));
+      }
+
+      const response = await fetch(
+        `https://login.microsoftonline.com/${tenant}/discovery/v2.0/keys`,
+      );
+
+      if (!response.ok) {
+        return E.left(unauthorized());
+      }
+
+      const jwks = (await response.json()) as { keys?: MicrosoftJWK[] };
+      const key = jwks.keys?.find(
+        (candidate) =>
+          candidate.kid === header.kid || candidate.x5t === header.x5t,
+      );
+
+      if (!key) {
+        return E.left(unauthorized());
+      }
+
+      const isValidSignature = verify(
+        'RSA-SHA256',
+        Buffer.from(`${encodedHeader}.${encodedPayload}`),
+        createPublicKey({ key, format: 'jwk' }),
+        Buffer.from(encodedSignature, 'base64url'),
+      );
+
+      if (!isValidSignature) {
+        return E.left(unauthorized());
+      }
+
+      return E.right({
+        email,
+        id: claims.oid ?? claims.sub ?? email,
+        name: claims.name,
+      });
+    } catch {
+      return E.left(unauthorized());
+    }
+  }
 
   /**
    * Generate Id and token for email Magic-Link auth
@@ -246,6 +366,60 @@ export class AuthService {
     return E.right(<DeviceIdentifierToken>{
       deviceIdentifier: generatedTokens.deviceIdentifier,
     });
+  }
+
+  async signInYasoonMicrosoft(authData: SignInYasoonDto) {
+    const tokenClaims = await this.verifyYasoonMicrosoftAccessToken(
+      authData.accessToken,
+    );
+
+    if (E.isLeft(tokenClaims)) return E.left(tokenClaims.left);
+
+    if (authData.email !== tokenClaims.right.email)
+      return E.left({
+        message: INVALID_ACCESS_TOKEN,
+        statusCode: HttpStatus.UNAUTHORIZED,
+      });
+
+    const profile = {
+      provider: 'microsoft',
+      id: tokenClaims.right.id,
+      displayName: tokenClaims.right.name ?? authData.name ?? authData.email,
+      emails: [{ value: tokenClaims.right.email }],
+      photos: null,
+    };
+
+    const queriedUser = await this.usersService.findUserByEmail(
+      tokenClaims.right.email,
+    );
+    const user = O.isNone(queriedUser)
+      ? await this.usersService.createUserSSO(
+          authData.accessToken,
+          null,
+          profile,
+        )
+      : queriedUser.value;
+
+    const providerAccountExists = await this.checkIfProviderAccountExists(
+      user,
+      profile,
+    );
+
+    if (O.isNone(providerAccountExists)) {
+      await this.usersService.createProviderAccount(
+        user,
+        authData.accessToken,
+        null,
+        profile,
+      );
+    }
+
+    const authTokens = await this.generateAuthTokens(user.uid);
+    if (E.isLeft(authTokens)) return E.left(authTokens.left);
+
+    this.usersService.updateUserLastLoggedOn(user.uid);
+
+    return E.right(authTokens.right);
   }
 
   /**

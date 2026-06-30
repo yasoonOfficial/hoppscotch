@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { SignInMagicDto } from './dto/signin-magic.dto';
+import { SignInYasoonDto } from './dto/signin-yasoon.dto';
 import { VerifyMagicDto } from './dto/verify-magic.dto';
 import { Response } from 'express';
 import * as E from 'fp-ts/Either';
@@ -68,6 +69,13 @@ export class AuthController {
     );
     if (E.isLeft(deviceIdToken)) throwHTTPErr(deviceIdToken.left);
     return deviceIdToken.right;
+  }
+
+  @Post('yasoon')
+  async signInYasoon(@Body() authData: SignInYasoonDto, @Res() res: Response) {
+    const authTokens = await this.authService.signInYasoonMicrosoft(authData);
+    if (E.isLeft(authTokens)) throwHTTPErr(authTokens.left);
+    authCookieHandler(res, authTokens.right, false, null, this.configService);
   }
 
   /**

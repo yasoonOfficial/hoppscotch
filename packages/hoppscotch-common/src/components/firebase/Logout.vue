@@ -25,6 +25,9 @@ import { useI18n } from "@composables/i18n"
 import { platform } from "~/platform"
 import { defineActionHandler } from "~/helpers/actions"
 import { useRouter } from "vue-router"
+import { clearYasoonAuthUser, getYasoonAuthUser } from "~/helpers/yasoonAuth"
+import { useService } from "dioc/vue"
+import { PersistenceService } from "~/services/persistence"
 
 defineProps({
   outline: {
@@ -47,10 +50,18 @@ const logoutItem = ref<HTMLButtonElement>()
 const toast = useToast()
 const t = useI18n()
 const router = useRouter()
+const persistenceService = useService(PersistenceService)
 
 const logout = async () => {
   try {
+    if (getYasoonAuthUser() && !platform.auth.getCurrentUser()) {
+      await clearYasoonAuthUser(persistenceService)
+      toast.success(`${t("auth.logged_out")}`)
+      return
+    }
+
     await platform.auth.signOutUser()
+    await clearYasoonAuthUser(persistenceService)
     toast.success(`${t("auth.logged_out")}`)
 
     const { organization } = platform

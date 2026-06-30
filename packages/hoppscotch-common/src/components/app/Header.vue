@@ -379,6 +379,11 @@ import { computed, onMounted, reactive, ref, watch } from "vue"
 import { useToast } from "~/composables/toast"
 import { GetMyTeamsQuery, TeamAccessRole } from "~/helpers/backend/graphql"
 import { deleteTeam as backendDeleteTeam } from "~/helpers/backend/mutations/Team"
+import {
+  getYasoonAuthUser,
+  getYasoonAuthUserStream,
+  loadYasoonAuthUser,
+} from "~/helpers/yasoonAuth"
 import { platform } from "~/platform"
 import { AdditionalLinksService } from "~/services/additionalLinks.service"
 import {
@@ -386,6 +391,7 @@ import {
   BannerContent,
   BannerService,
 } from "~/services/banner.service"
+import { PersistenceService } from "~/services/persistence"
 import { WorkspaceService } from "~/services/workspace.service"
 import IconChevronDown from "~icons/lucide/chevron-down"
 import IconDownload from "~icons/lucide/download"
@@ -400,6 +406,7 @@ import IconUsers from "~icons/lucide/users"
 const t = useI18n()
 const toast = useToast()
 const kernelMode = getKernelMode()
+const persistenceService = useService(PersistenceService)
 
 const headerRef = ref<HTMLElement | null>(null)
 const downloadableLinksRef =
@@ -428,6 +435,8 @@ const workspaceSelectorFlagEnabled = computed(
  * Show the dashboard link if the user is not on the default cloud instance and is an Admin
  */
 onMounted(async () => {
+  await loadYasoonAuthUser(persistenceService)
+
   const { organization } = platform
 
   if (!organization || organization.isDefaultCloudInstance) return
@@ -497,9 +506,16 @@ const dismissBanner = () => {
   }
 }
 
-const currentUser = useReadonlyStream(
+const platformCurrentUser = useReadonlyStream(
   platform.auth.getProbableUserStream(),
   platform.auth.getProbableUser()
+)
+const yasoonAuthUser = useReadonlyStream(
+  getYasoonAuthUserStream(),
+  getYasoonAuthUser()
+)
+const currentUser = computed(
+  () => platformCurrentUser.value ?? yasoonAuthUser.value
 )
 
 const confirmRemove = ref(false)
