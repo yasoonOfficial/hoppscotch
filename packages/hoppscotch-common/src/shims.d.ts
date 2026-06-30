@@ -22,5 +22,20 @@ export declare global {
   interface Window {
     __POSTWOMAN_EXTENSION_HOOK__: PWExtensionHook | undefined
     __HOPP_EXTENSION_STATUS_PROXY__: HoppExtensionStatusHook | undefined
+    PROXY_ACCESS_TOKEN?: string
+    msal?: {
+      PublicClientApplication: new (config: Record<string, unknown>) => {
+        getAllAccounts: () => Array<{ username?: string; name?: string }>
+        getAccountByUsername: (
+          username: string
+        ) => { username?: string; name?: string } | null
+        loginPopup: (
+          request: Record<string, unknown>
+        ) => Promise<{ account: { username?: string; name?: string } | null }>
+        acquireTokenPopup: (
+          request: Record<string, unknown>
+        ) => Promise<{ accessToken: string }>
+      }
+    }
   }
 }

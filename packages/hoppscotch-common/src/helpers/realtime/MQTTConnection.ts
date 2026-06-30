@@ -1,6 +1,6 @@
 import Paho, { ConnectionOptions } from "paho-mqtt"
 import { BehaviorSubject, Subject } from "rxjs"
-import { logHoppRequestRunToAnalytics } from "../fb/analytics"
+import { platform } from "~/platform"
 
 export type MQTTConnectionConfig = {
   username?: string
@@ -105,7 +105,8 @@ export class MQTTConnection {
       this.handleError(e)
     }
 
-    logHoppRequestRunToAnalytics({
+    platform.analytics?.logEvent({
+      type: "HOPP_REQUEST_RUN",
       platform: "mqtt",
     })
   }
@@ -194,7 +195,7 @@ export class MQTTConnection {
           message,
         },
       })
-    } catch (e) {
+    } catch (_e) {
       this.addEvent({
         time: Date.now(),
         type: "ERROR",
@@ -215,7 +216,7 @@ export class MQTTConnection {
         onFailure: this.usubFailure.bind(this, topic.name),
         qos: topic.qos,
       })
-    } catch (e) {
+    } catch (_e) {
       this.subscribing$.next(false)
       this.addEvent({
         time: Date.now(),

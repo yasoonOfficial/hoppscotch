@@ -2,7 +2,6 @@ import { ref } from "vue"
 import {
   createClient,
   TypedDocumentNode,
-  dedupExchange,
   OperationContext,
   fetchExchange,
   makeOperation,
@@ -13,16 +12,18 @@ import {
   Operation,
   OperationResult,
   Client,
+  AnyVariables,
 } from "@urql/core"
-import { authExchange } from "@urql/exchange-auth"
-import { devtoolsExchange } from "@urql/devtools"
+import { AuthConfig, authExchange } from "@urql/exchange-auth"
+// import { devtoolsExchange } from "@urql/devtools"
 import { SubscriptionClient } from "subscriptions-transport-ws"
 import * as E from "fp-ts/Either"
 import * as TE from "fp-ts/TaskEither"
 import { pipe, constVoid, flow } from "fp-ts/function"
 import { subscribe, pipe as wonkaPipe } from "wonka"
-import { filter, map, Subject } from "rxjs"
+import { filter, map, Subject, Subscription } from "rxjs"
 import { platform } from "~/platform"
+import { createAuthRetryGuard } from "~/helpers/retryAuthGuard"
 
 // TODO: Implement caching
 
@@ -65,45 +66,55 @@ const createSubscriptionClient = () => {
   })
 }
 
+const authRetryGuard = createAuthRetryGuard(() => platform.auth.signOutUser())
+
 const createHoppClient = () => {
   const exchanges = [
-    devtoolsExchange,
-    dedupExchange,
-    authExchange({
-      addAuthToOperation({ authState, operation }) {
-        if (!authState) {
-          return operation
-        }
+    // devtoolsExchange,
+    authExchange(async (): Promise<AuthConfig> => {
+      const probableUser = platform.auth.getProbableUser()
+      if (probableUser !== null)
+        await platform.auth.waitProbableLoginToConfirm()
 
-        const fetchOptions =
-          typeof operation.context.fetchOptions === "function"
-            ? operation.context.fetchOptions()
-            : operation.context.fetchOptions || {}
+      return {
+        addAuthToOperation(operation) {
+          const fetchOptions =
+            typeof operation.context.fetchOptions === "function"
+              ? operation.context.fetchOptions()
+              : operation.context.fetchOptions || {}
 
-        const authHeaders = platform.auth.getBackendHeaders()
+          const authHeaders = platform.auth.getBackendHeaders()
 
-        return makeOperation(operation.kind, operation, {
-          ...operation.context,
-          fetchOptions: {
-            ...fetchOptions,
-            headers: {
-              ...fetchOptions.headers,
-              ...authHeaders,
+          return makeOperation(operation.kind, operation, {
+            ...operation.context,
+            fetchOptions: {
+              ...fetchOptions,
+              headers: {
+                ...fetchOptions.headers,
+                ...authHeaders,
+              },
             },
-          },
-        })
-      },
-      willAuthError() {
-        return platform.auth.willBackendHaveAuthError()
-      },
-      getAuth: async () => {
-        const probableUser = platform.auth.getProbableUser()
+          })
+        },
+        willAuthError() {
+          return platform.auth.willBackendHaveAuthError()
+        },
+        didAuthError(error) {
+          // Check for specific error patterns that indicate expired token
+          return error.graphQLErrors.some(
+            (e) =>
+              e.message.includes("auth/fail") ||
+              e.message.includes("jwt expired") ||
+              e.extensions?.code === "UNAUTHENTICATED"
+          )
+        },
+        async refreshAuth() {
+          const refresh = platform.auth.refreshAuthToken
+          if (!refresh) return
 
-        if (probableUser !== null)
-          await platform.auth.waitProbableLoginToConfirm()
-
-        return {}
-      },
+          await authRetryGuard.execute(() => refresh.call(platform.auth))
+        },
+      }
     }),
     fetchExchange,
     errorExchange({
@@ -133,14 +144,27 @@ const createHoppClient = () => {
     ...(platform.auth.getGQLClientOptions
       ? platform.auth.getGQLClientOptions()
       : {}),
+    preferGetMethod: false,
   })
 }
 
 let subscriptionClient: SubscriptionClient | null
+let authEventSubscription: Subscription | null = null
 export const client = ref<Client>()
 
 export function initBackendGQLClient() {
   client.value = createHoppClient()
+
+  // Reset the retry guard only on successful login, not on every
+  // client recreation (which also fires on logout/token_refresh).
+  authEventSubscription?.unsubscribe()
+  authEventSubscription = platform.auth
+    .getAuthEventsStream()
+    .subscribe((event) => {
+      if (event.event === "login") {
+        authRetryGuard.reset()
+      }
+    })
 
   platform.auth.onBackendGQLClientShouldReconnect(() => {
     const currentUser = platform.auth.getCurrentUser()
@@ -165,9 +189,9 @@ export function initBackendGQLClient() {
   })
 }
 
-type RunQueryOptions<T = any, V = object> = {
+type RunQueryOptions<T = any, V = AnyVariables> = {
   query: TypedDocumentNode<T, V>
-  variables?: V
+  variables: V
 }
 
 /**
@@ -183,7 +207,11 @@ export type GQLError<T extends string> =
       error: T
     }
 
-export const runGQLQuery = <DocType, DocVarType, DocErrorType extends string>(
+export const runGQLQuery = <
+  DocType,
+  DocVarType extends AnyVariables,
+  DocErrorType extends string,
+>(
   args: RunQueryOptions<DocType, DocVarType>
 ): Promise<E.Either<GQLError<DocErrorType>, DocType>> => {
   const request = createRequest<DocType, DocVarType>(args.query, args.variables)
@@ -245,8 +273,8 @@ export const runGQLQuery = <DocType, DocVarType, DocErrorType extends string>(
 // Make sure to handle cases if the subscription fires with the same update multiple times
 export const runGQLSubscription = <
   DocType,
-  DocVarType,
-  DocErrorType extends string
+  DocVarType extends AnyVariables,
+  DocErrorType extends string,
 >(
   args: RunQueryOptions<DocType, DocVarType>
 ) => {
@@ -320,7 +348,8 @@ export const runAuthOnlyGQLSubscription = flow(
         ) {
           sub.unsubscribe()
           return null
-        } else return res
+        }
+        return res
       }),
       filter((res): res is Exclude<typeof res, null> => res !== null)
     )
@@ -335,10 +364,10 @@ export const parseGQLErrorString = (s: string) =>
 export const runMutation = <
   DocType,
   DocVariables extends object | undefined,
-  DocErrors extends string
+  DocErrors extends string,
 >(
   mutation: TypedDocumentNode<DocType, DocVariables>,
-  variables?: DocVariables,
+  variables: DocVariables,
   additionalConfig?: Partial<OperationContext>
 ): TE.TaskEither<GQLError<DocErrors>, DocType> =>
   pipe(

@@ -1,12 +1,12 @@
 <template>
-  <div class="flex" @click="OpenLogoutModal()">
+  <div class="flex" @click="openLogoutModal()">
     <HoppSmartItem
       ref="logoutItem"
       :icon="IconLogOut"
       :label="`${t('auth.logout')}`"
       :outline="outline"
       :shortcut="shortcut"
-      @click="OpenLogoutModal()"
+      @click="openLogoutModal()"
     />
     <HoppSmartConfirmModal
       :show="confirmLogout"
@@ -23,6 +23,11 @@ import IconLogOut from "~icons/lucide/log-out"
 import { useToast } from "@composables/toast"
 import { useI18n } from "@composables/i18n"
 import { platform } from "~/platform"
+import { defineActionHandler } from "~/helpers/actions"
+import { useRouter } from "vue-router"
+import { clearYasoonAuthUser, getYasoonAuthUser } from "~/helpers/yasoonAuth"
+import { useService } from "dioc/vue"
+import { PersistenceService } from "~/services/persistence"
 
 defineProps({
   outline: {
@@ -44,19 +49,46 @@ const logoutItem = ref<HTMLButtonElement>()
 
 const toast = useToast()
 const t = useI18n()
+const router = useRouter()
+const persistenceService = useService(PersistenceService)
 
 const logout = async () => {
   try {
+    if (getYasoonAuthUser() && !platform.auth.getCurrentUser()) {
+      await clearYasoonAuthUser(persistenceService)
+      toast.success(`${t("auth.logged_out")}`)
+      return
+    }
+
     await platform.auth.signOutUser()
+    await clearYasoonAuthUser(persistenceService)
     toast.success(`${t("auth.logged_out")}`)
+
+    const { organization } = platform
+
+    if (!organization) {
+      return
+    }
+
+    if (!organization.isDefaultCloudInstance) {
+      router.push({
+        name: "orgs-login-required",
+      })
+
+      window.location.reload()
+    }
   } catch (e) {
     console.error(e)
     toast.error(`${t("error.something_went_wrong")}`)
   }
 }
 
-const OpenLogoutModal = () => {
+const openLogoutModal = () => {
   emit("confirm-logout")
   confirmLogout.value = true
 }
+
+defineActionHandler("user.logout", () => {
+  openLogoutModal()
+})
 </script>

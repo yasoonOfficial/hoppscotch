@@ -2,17 +2,17 @@
   <AppPaneLayout layout-id="mqtt">
     <template #primary>
       <div
-        class="sticky top-0 z-10 flex flex-shrink-0 p-4 space-x-2 overflow-x-auto bg-primary"
+        class="sticky top-0 z-10 flex flex-shrink-0 space-x-2 overflow-x-auto bg-primary p-4"
       >
-        <div class="inline-flex flex-1 space-x-2">
-          <div class="flex flex-1">
+        <div class="sm:inline-flex flex-1 sm:space-x-2 sm:space-y-0 space-y-2">
+          <div class="flex flex-1 sm:flex-row flex-col sm:space-y-0 space-y-2">
             <input
               id="mqtt-url"
               v-model="url"
               type="url"
               autocomplete="off"
               :class="{ error: !isUrlValid }"
-              class="flex flex-1 w-full px-4 py-2 border rounded-l bg-primaryLight border-divider text-secondaryDark"
+              class="flex w-full flex-1 rounded-l border border-divider bg-primaryLight px-4 py-2 text-secondaryDark"
               :placeholder="`${t('mqtt.url')}`"
               :disabled="
                 connectionState === 'CONNECTED' ||
@@ -20,34 +20,36 @@
               "
               @keyup.enter="isUrlValid ? toggleConnection() : null"
             />
-            <label
-              for="client-id"
-              class="px-4 py-2 font-semibold truncate border-t border-b bg-primaryLight border-divider text-secondaryLight"
-            >
-              {{ t("mqtt.client_id") }}
-            </label>
-            <input
-              id="client-id"
-              v-model="clientID"
-              class="flex flex-1 w-full px-4 py-2 border rounded-r bg-primaryLight border-divider text-secondaryDark"
-              spellcheck="false"
-              :disabled="
-                connectionState === 'CONNECTED' ||
-                connectionState === 'CONNECTING'
-              "
-              @keyup.enter="isUrlValid ? toggleConnection() : null"
-            />
+            <div class="flex">
+              <label
+                for="client-id"
+                class="truncate border-b border-t border-divider bg-primaryLight px-4 py-2 font-semibold text-secondaryLight"
+              >
+                {{ t("mqtt.client_id") }}
+              </label>
+              <input
+                id="client-id"
+                v-model="clientID"
+                class="flex w-full flex-1 rounded-r border border-divider bg-primaryLight px-4 py-2 text-secondaryDark"
+                spellcheck="false"
+                :disabled="
+                  connectionState === 'CONNECTED' ||
+                  connectionState === 'CONNECTING'
+                "
+                @keyup.enter="isUrlValid ? toggleConnection() : null"
+              />
+            </div>
           </div>
           <HoppButtonPrimary
             id="connect"
             :disabled="!isUrlValid"
-            class="w-32"
+            class="sm:w-32 w-full"
             :label="
               connectionState === 'CONNECTING'
                 ? t('action.connecting')
                 : connectionState === 'DISCONNECTED'
-                ? t('action.connect')
-                : t('action.disconnect')
+                  ? t('action.connect')
+                  : t('action.disconnect')
             "
             :loading="connectionState === 'CONNECTING'"
             @click="toggleConnection"
@@ -56,7 +58,7 @@
       </div>
 
       <div
-        class="flex flex-col flex-1"
+        class="flex flex-1 flex-col"
         :class="{ '!hidden': connectionState === 'CONNECTED' }"
       >
         <RealtimeConnectionConfig @change="onChangeConfig" />
@@ -98,17 +100,17 @@
           :label="tab.name"
           :is-removable="tab.removable"
         >
-          <template #icon>
+          <template #prefix>
             <icon-lucide-rss
               :style="{
                 color: tab.color,
               }"
-              class="w-4 h-4 svg-icons"
+              class="svg-icons h-4 w-4"
             />
           </template>
           <RealtimeLog
             :title="t('mqtt.log')"
-            :log="((tab.id === 'all' ? logs : tab.logs) as LogEntryData[])"
+            :log="(tab.id === 'all' ? logs : tab.logs) as LogEntryData[]"
             @delete="clearLogEntries()"
           />
         </HoppSmartWindow>
@@ -116,9 +118,9 @@
     </template>
     <template #sidebar>
       <div
-        class="sticky z-10 flex flex-col flex-shrink-0 overflow-x-auto border-b divide-y rounded-t divide-dividerLight bg-primary border-dividerLight"
+        class="sticky z-10 flex flex-shrink-0 flex-col divide-y divide-dividerLight overflow-x-auto rounded-t border-b border-dividerLight bg-primary"
       >
-        <div class="flex justify-between flex-1">
+        <div class="flex flex-1 justify-between">
           <HoppButtonSecondary
             :icon="IconPlus"
             :label="t('mqtt.new')"
@@ -128,7 +130,7 @@
           <span class="flex">
             <HoppButtonSecondary
               v-tippy="{ theme: 'tooltip' }"
-              to="https://docs.hoppscotch.io/features/mqtt"
+              to="https://docs.hoppscotch.io/documentation/getting-started/realtime/mqtt"
               blank
               :title="t('app.wiki')"
               :icon="IconHelpCircle"
@@ -136,45 +138,38 @@
           </span>
         </div>
       </div>
-
-      <div
+      <HoppSmartPlaceholder
         v-if="topics.length === 0"
-        class="flex flex-col items-center justify-center p-4 text-secondaryLight"
+        :src="`/images/states/${colorMode.value}/pack.svg`"
+        :alt="`${t('empty.subscription')}`"
+        :text="`${t('empty.subscription')}`"
       >
-        <img
-          :src="`/images/states/${colorMode.value}/pack.svg`"
-          loading="lazy"
-          class="inline-flex flex-col object-contain object-center w-16 h-16 my-4"
-          :alt="`${t('empty.subscription')}`"
-        />
-        <span class="pb-4 text-center">
-          {{ t("empty.subscription") }}
-        </span>
-        <HoppButtonSecondary
-          :label="t('mqtt.new')"
-          filled
-          outline
-          @click="showSubscriptionModal(true)"
-        />
-      </div>
-
+        <template #body>
+          <HoppButtonSecondary
+            :label="t('mqtt.new')"
+            filled
+            outline
+            @click="showSubscriptionModal(true)"
+          />
+        </template>
+      </HoppSmartPlaceholder>
       <div v-else>
         <div
           v-for="(topic, index) in topics"
           :key="`subscription-${index}`"
           class="flex flex-col"
         >
-          <div class="flex items-stretch group">
-            <span class="flex items-center justify-center px-4 cursor-pointer">
+          <div class="group flex items-stretch">
+            <span class="flex cursor-pointer items-center justify-center px-4">
               <icon-lucide-rss
                 :style="{
                   color: topic.color,
                 }"
-                class="w-4 h-4 svg-icons"
+                class="svg-icons h-4 w-4"
               />
             </span>
             <span
-              class="flex flex-1 min-w-0 py-2 pr-2 transition cursor-pointer group-hover:text-secondaryDark"
+              class="flex min-w-0 flex-1 cursor-pointer py-2 pr-2 transition group-hover:text-secondaryDark"
               @click="openTopicAsTab(topic)"
             >
               <span class="truncate">

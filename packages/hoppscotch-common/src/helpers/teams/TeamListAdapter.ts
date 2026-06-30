@@ -1,8 +1,8 @@
 import * as E from "fp-ts/Either"
 import { BehaviorSubject } from "rxjs"
-import { GQLError, runGQLQuery } from "../backend/GQLClient"
-import { GetMyTeamsDocument, GetMyTeamsQuery } from "../backend/graphql"
 import { platform } from "~/platform"
+import { GQLError } from "../backend/GQLClient"
+import { GetMyTeamsQuery } from "../backend/graphql"
 
 const BACKEND_PAGE_SIZE = 10
 const POLL_DURATION = 10000
@@ -15,12 +15,19 @@ export default class TeamListAdapter {
   private timeoutHandle: ReturnType<typeof setTimeout> | null
   private isDispose: boolean
 
-  constructor(deferInit = false) {
+  public isInitialized: boolean
+
+  constructor(
+    deferInit = false,
+    private doPolling = true
+  ) {
     this.error$ = new BehaviorSubject<GQLError<string> | null>(null)
     this.loading$ = new BehaviorSubject<boolean>(false)
     this.teamList$ = new BehaviorSubject<GetMyTeamsQuery["myTeams"]>([])
     this.timeoutHandle = null
     this.isDispose = false
+
+    this.isInitialized = false
 
     if (!deferInit) this.initialize()
   }
@@ -29,10 +36,12 @@ export default class TeamListAdapter {
     if (this.timeoutHandle) throw new Error(`Adapter already initialized`)
     if (this.isDispose) throw new Error(`Adapter has been disposed`)
 
+    this.isInitialized = true
+
     const func = async () => {
       await this.fetchList()
 
-      if (!this.isDispose) {
+      if (!this.isDispose && this.doPolling) {
         this.timeoutHandle = setTimeout(() => func(), POLL_DURATION)
       }
     }
@@ -41,9 +50,11 @@ export default class TeamListAdapter {
   }
 
   public dispose() {
+    this.teamList$.next([])
     this.isDispose = true
     clearTimeout(this.timeoutHandle as any)
     this.timeoutHandle = null
+    this.isInitialized = false
   }
 
   async fetchList() {
@@ -54,16 +65,19 @@ export default class TeamListAdapter {
 
     this.loading$.next(true)
 
+    const probableUser = platform.auth.getProbableUser()
+
+    if (probableUser !== null) {
+      await platform.auth.waitProbableLoginToConfirm()
+    }
+
     const results: GetMyTeamsQuery["myTeams"] = []
 
     while (true) {
-      const result = await runGQLQuery({
-        query: GetMyTeamsDocument,
-        variables: {
-          cursor:
-            results.length > 0 ? results[results.length - 1].id : undefined,
-        },
-      })
+      const cursor =
+        results.length > 0 ? results[results.length - 1].id : undefined
+
+      const result = await platform.backend.getUserTeams(cursor)
 
       if (E.isLeft(result)) {
         this.error$.next(result.left)

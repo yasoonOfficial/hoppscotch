@@ -1,4 +1,4 @@
-import HTTPSnippet from "httpsnippet"
+import { HTTPSnippet } from "@hoppscotch/httpsnippet"
 import { HoppRESTRequest } from "@hoppscotch/data"
 import * as O from "fp-ts/Option"
 import * as E from "fp-ts/Either"
@@ -157,6 +157,12 @@ export const CodegenDefinitions = [
     caption: "Ruby - Ruby Native",
   },
   {
+    name: "rust-reqwest",
+    lang: "rust",
+    mode: "reqwest",
+    caption: "Rust - Reqwest",
+  },
+  {
     name: "shell-curl",
     lang: "shell",
     mode: "curl",
@@ -188,6 +194,11 @@ export const CodegenDefinitions = [
 export type CodegenName = (typeof CodegenDefinitions)[number]["name"]
 
 /**
+ * A type which defines all the valid code generator languages
+ */
+export type CodegenLang = (typeof CodegenDefinitions)[number]["lang"]
+
+/**
  * Generates Source Code for the given codgen
  * @param codegen The codegen to apply
  * @param req The request to generate using
@@ -208,7 +219,10 @@ export const generateCode = (
         }).convert(codegenInfo.lang, codegenInfo.mode, {
           indent: "  ",
         }),
-      (e) => e
+      (e) => {
+        console.error(e)
+        return e
+      }
     ),
 
     // Only allow string output to pass through, else none

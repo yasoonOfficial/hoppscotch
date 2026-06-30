@@ -10,6 +10,7 @@ import {
   WatchStopHandle,
   watchSyncEffect,
   watch,
+  nextTick,
 } from "vue"
 import {
   client,
@@ -17,6 +18,7 @@ import {
   parseGQLErrorString,
 } from "@helpers/backend/GQLClient"
 import {
+  AnyVariables,
   createRequest,
   GraphQLRequest,
   OperationResult,
@@ -33,9 +35,20 @@ type UseQueryOptions<T = any, V = object> = {
   updateSubs?: MaybeRef<GraphQLRequest<any, object>[]>
   defer?: boolean
   pollDuration?: number | undefined
+
+  /**
+   * Determines the behavior of the loading state during polling.
+   * If true, the loading state toggles each time the poller runs;
+   * if false, it is set to true only once when the poller starts.
+   */
+  pollLoadingEnabled?: boolean
 }
 
-export const useGQLQuery = <DocType, DocVarType, DocErrorType extends string>(
+export const useGQLQuery = <
+  DocType,
+  DocVarType extends AnyVariables,
+  DocErrorType extends string,
+>(
   _args: UseQueryOptions<DocType, DocVarType>
 ) => {
   const stops: WatchStopHandle[] = []
@@ -51,6 +64,8 @@ export const useGQLQuery = <DocType, DocVarType, DocErrorType extends string>(
   const isPaused: Ref<boolean> = ref(args.defer ?? false)
 
   const pollDuration: Ref<number | null> = ref(args.pollDuration ?? null)
+
+  const pollLoadingEnabled: Ref<boolean> = ref(args.pollLoadingEnabled ?? true)
 
   const request: Ref<GraphQLRequest<DocType, DocVarType>> = ref(
     createRequest<DocType, DocVarType>(
@@ -95,8 +110,12 @@ export const useGQLQuery = <DocType, DocVarType, DocErrorType extends string>(
   )
 
   const rerunQuery = () => {
+    if (pollLoadingEnabled.value) {
+      loading.value = true
+    }
+
     source.value = !isPaused.value
-      ? client.value.executeQuery<DocType, DocVarType>(request.value, {
+      ? client.value?.executeQuery<DocType, DocVarType>(request.value, {
           requestPolicy: "network-only",
         })
       : undefined
@@ -116,12 +135,14 @@ export const useGQLQuery = <DocType, DocVarType, DocErrorType extends string>(
 
   watchSyncEffect((onInvalidate) => {
     if (source.value) {
-      loading.value = true
+      if (pollLoadingEnabled.value) {
+        loading.value = true
+      }
       isStale.value = false
 
       const invalidateStops = args.updateSubs!.map((sub) => {
         return wonkaPipe(
-          client.value.executeSubscription(sub),
+          client.value!.executeSubscription(sub),
           onEnd(() => {
             if (source.value) execute()
           }),
@@ -186,10 +207,12 @@ export const useGQLQuery = <DocType, DocVarType, DocErrorType extends string>(
       } else {
         args.variables = updatedVars
       }
+      nextTick(rerunQuery)
+    } else {
+      rerunQuery()
     }
 
     isPaused.value = false
-    rerunQuery()
   }
 
   const pause = () => {

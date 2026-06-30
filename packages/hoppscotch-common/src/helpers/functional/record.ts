@@ -1,14 +1,14 @@
 /**
  * Converts an array of key-value tuples (for e.g ["key", "value"]), into a record.
  * (for eg. output -> { "key": "value" })
- * NOTE: This function will discard duplicate key occurances and only keep the last occurance. If you do not want that behaviour,
+ * NOTE: This function will discard duplicate key occurrences and only keep the last occurrence. If you do not want that behaviour,
  * use `tupleWithSamesKeysToRecord`.
  * @param tuples Array of tuples ([key, value])
- * @returns A record with value corresponding to the last occurance of that key
+ * @returns A record with value corresponding to the last occurrence of that key
  */
 export const tupleToRecord = <
   KeyType extends string | number | symbol,
-  ValueType
+  ValueType,
 >(
   tuples: [KeyType, ValueType][]
 ): Record<KeyType, ValueType> =>
@@ -19,17 +19,17 @@ export const tupleToRecord = <
 /**
  * Converts an array of key-value tuples (for e.g ["key", "value"]), into a record.
  * (for eg. output -> { "key": ["value"] })
- * NOTE: If you do not want the array as values (because of duplicate keys) and want to instead get the last occurance, use `tupleToRecord`
+ * NOTE: If you do not want the array as values (because of duplicate keys) and want to instead get the last occurrence, use `tupleToRecord`
  * @param tuples Array of tuples ([key, value])
- * @returns A Record with values being arrays corresponding to each key occurance
+ * @returns A Record with values being arrays corresponding to each key occurrence
  */
 export const tupleWithSameKeysToRecord = <
   KeyType extends string | number | symbol,
-  ValueType
+  ValueType,
 >(
   tuples: [KeyType, ValueType][]
 ): Record<KeyType, ValueType[]> => {
-  // By the end of the function we do ensure this typing, this can't be infered now though, hence the assertion
+  // By the end of the function we do ensure this typing, this can't be inferred now though, hence the assertion
   const out = {} as Record<KeyType, ValueType[]>
 
   for (const [key, value] of tuples) {

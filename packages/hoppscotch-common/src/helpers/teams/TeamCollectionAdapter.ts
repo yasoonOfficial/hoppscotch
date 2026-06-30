@@ -1,7 +1,9 @@
 import * as E from "fp-ts/Either"
 import { BehaviorSubject, Subscription } from "rxjs"
-import { translateToNewRequest } from "@hoppscotch/data"
+import { HoppCollectionVariable, translateToNewRequest } from "@hoppscotch/data"
 import { pull, remove } from "lodash-es"
+import { hasActualScript } from "@hoppscotch/js-sandbox/scripting"
+import { CollectionDataProps } from "~/helpers/backend/helpers"
 import { Subscription as WSubscription } from "wonka"
 import { runGQLQuery, runGQLSubscription } from "../backend/GQLClient"
 import { TeamCollection } from "./TeamCollection"
@@ -16,9 +18,17 @@ import {
   TeamRequestDeletedDocument,
   GetCollectionChildrenDocument,
   GetCollectionRequestsDocument,
+  TeamRequestMovedDocument,
+  TeamCollectionMovedDocument,
+  TeamRequestOrderUpdatedDocument,
+  TeamCollectionOrderUpdatedDocument,
 } from "~/helpers/backend/graphql"
+import { HoppInheritedProperty } from "../types/HoppInheritedProperties"
+import { SecretEnvironmentService } from "~/services/secret-environment.service"
+import { CurrentValueService } from "~/services/current-environment-value.service"
+import { getService } from "~/modules/dioc"
 
-const TEAMS_BACKEND_PAGE_SIZE = 10
+export const TEAMS_BACKEND_PAGE_SIZE = 10
 
 /**
  * Finds the parent of a collection and returns the REFERENCE (or null)
@@ -201,6 +211,10 @@ export default class NewTeamCollectionAdapter {
   private teamRequestAdded$: Subscription | null
   private teamRequestUpdated$: Subscription | null
   private teamRequestDeleted$: Subscription | null
+  private teamRequestMoved$: Subscription | null
+  private teamCollectionMoved$: Subscription | null
+  private teamRequestOrderUpdated$: Subscription | null
+  private teamCollectionOrderUpdated$: Subscription | null
 
   private teamCollectionAddedSub: WSubscription | null
   private teamCollectionUpdatedSub: WSubscription | null
@@ -208,6 +222,14 @@ export default class NewTeamCollectionAdapter {
   private teamRequestAddedSub: WSubscription | null
   private teamRequestUpdatedSub: WSubscription | null
   private teamRequestDeletedSub: WSubscription | null
+  private teamRequestMovedSub: WSubscription | null
+  private teamCollectionMovedSub: WSubscription | null
+  private teamRequestOrderUpdatedSub: WSubscription | null
+  private teamCollectionOrderUpdatedSub: WSubscription | null
+
+  //collection variables current value and secret value
+  private secretEnvironmentService = getService(SecretEnvironmentService)
+  private currentEnvironmentValueService = getService(CurrentValueService)
 
   constructor(private teamID: string | null) {
     this.collections$ = new BehaviorSubject<TeamCollection[]>([])
@@ -221,6 +243,10 @@ export default class NewTeamCollectionAdapter {
     this.teamRequestAdded$ = null
     this.teamRequestDeleted$ = null
     this.teamRequestUpdated$ = null
+    this.teamRequestMoved$ = null
+    this.teamCollectionMoved$ = null
+    this.teamRequestOrderUpdated$ = null
+    this.teamCollectionOrderUpdated$ = null
 
     this.teamCollectionAddedSub = null
     this.teamCollectionUpdatedSub = null
@@ -228,6 +254,10 @@ export default class NewTeamCollectionAdapter {
     this.teamRequestAddedSub = null
     this.teamRequestDeletedSub = null
     this.teamRequestUpdatedSub = null
+    this.teamRequestMovedSub = null
+    this.teamCollectionMovedSub = null
+    this.teamRequestOrderUpdatedSub = null
+    this.teamCollectionOrderUpdatedSub = null
 
     if (this.teamID) this.initialize()
   }
@@ -255,6 +285,10 @@ export default class NewTeamCollectionAdapter {
     this.teamRequestAdded$?.unsubscribe()
     this.teamRequestDeleted$?.unsubscribe()
     this.teamRequestUpdated$?.unsubscribe()
+    this.teamRequestMoved$?.unsubscribe()
+    this.teamCollectionMoved$?.unsubscribe()
+    this.teamRequestOrderUpdated$?.unsubscribe()
+    this.teamCollectionOrderUpdated$?.unsubscribe()
 
     this.teamCollectionAddedSub?.unsubscribe()
     this.teamCollectionUpdatedSub?.unsubscribe()
@@ -262,6 +296,10 @@ export default class NewTeamCollectionAdapter {
     this.teamRequestAddedSub?.unsubscribe()
     this.teamRequestDeletedSub?.unsubscribe()
     this.teamRequestUpdatedSub?.unsubscribe()
+    this.teamRequestMovedSub?.unsubscribe()
+    this.teamCollectionMovedSub?.unsubscribe()
+    this.teamRequestOrderUpdatedSub?.unsubscribe()
+    this.teamCollectionOrderUpdatedSub?.unsubscribe()
   }
 
   private async initialize() {
@@ -279,6 +317,9 @@ export default class NewTeamCollectionAdapter {
     collection: TeamCollection,
     parentCollectionID: string | null
   ) {
+    // Check if we have it already in the entity tree, if so, we don't need it again
+    if (this.entityIDs.has(`collection-${collection.id}`)) return
+
     const tree = this.collections$.value
 
     if (!parentCollectionID) {
@@ -288,10 +329,10 @@ export default class NewTeamCollectionAdapter {
 
       if (!parentCollection) return
 
-      if (parentCollection.children != null) {
+      // Prevent adding child collections to a collection that has not been expanded yet incoming from GQL subscription, during import, etc
+      // Hence, add entries to the pre-existing list without setting 'children' if it is `null'
+      if (parentCollection.children !== null) {
         parentCollection.children.push(collection)
-      } else {
-        parentCollection.children = [collection]
       }
     }
 
@@ -328,7 +369,7 @@ export default class NewTeamCollectionAdapter {
           this.loadingCollections$.getValue().filter((x) => x !== "root")
         )
 
-        throw new Error(`Error fetching root collections: ${result}`)
+        throw new Error(`Error fetching root collections: ${result.left.error}`)
       }
 
       totalCollections.push(
@@ -456,6 +497,190 @@ export default class NewTeamCollectionAdapter {
     this.collections$.next(tree)
   }
 
+  /**
+   * Moves a request from one collection to another
+   *
+   * @param {string} request - The request to move
+   */
+  private async moveRequest(request: TeamRequest) {
+    const tree = this.collections$.value
+
+    // Remove the request from the current collection
+    this.removeRequest(request.id)
+
+    const currentRequest = request.request
+
+    if (currentRequest === null || currentRequest === undefined) return
+
+    // Find request in tree, don't attempt if no collection or no requests is found
+    const collection = findCollInTree(tree, request.collectionID)
+    if (!collection) return // Ignore add request
+
+    // Collection is not expanded
+    if (!collection.requests) return
+
+    this.addRequest({
+      id: request.id,
+      collectionID: request.collectionID,
+      request: translateToNewRequest(request.request),
+      title: request.title,
+    })
+  }
+
+  /**
+   * Moves a collection from one collection to another or to root
+   *
+   * @param {string} collectionID - The ID of the collection to move
+   */
+  private async moveCollection(
+    collectionID: string,
+    parentID: string | null,
+    title: string,
+    data?: string | null
+  ) {
+    // Remove the collection from the current position
+    this.removeCollection(collectionID)
+
+    if (collectionID === null || parentID === undefined) return
+
+    // Expand the parent collection if it is not expanded
+    // so that the old children is also visible when expanding
+    if (parentID) this.expandCollection(parentID)
+
+    this.addCollection(
+      {
+        id: collectionID,
+        children: null,
+        requests: null,
+        title: title,
+        data,
+      },
+      parentID ?? null
+    )
+  }
+
+  private reorderItems = (array: unknown[], from: number, to: number) => {
+    const item = array.splice(from, 1)[0]
+    if (from < to) {
+      array.splice(to - 1, 0, item)
+    } else {
+      array.splice(to, 0, item)
+    }
+  }
+
+  public updateRequestOrder(
+    dragedRequestID: string,
+    destinationRequestID: string | null,
+    destinationCollectionID: string
+  ) {
+    const tree = this.collections$.value
+
+    // If the destination request is null, then it is the last request in the collection
+    if (destinationRequestID === null) {
+      const collection = findCollInTree(tree, destinationCollectionID)
+
+      if (!collection) return // Ignore order update
+
+      // Collection is not expanded
+      if (!collection.requests) return
+
+      const requestIndex = collection.requests.findIndex(
+        (req) => req.id === dragedRequestID
+      )
+
+      // If the collection index is not found, don't update
+      if (requestIndex === -1) return
+
+      // Move the request to the end of the requests
+      collection.requests.push(collection.requests.splice(requestIndex, 1)[0])
+    } else {
+      // Find collection in tree, don't attempt if no collection is found
+      const collection = findCollInTree(tree, destinationCollectionID)
+      if (!collection) return // Ignore order update
+
+      // Collection is not expanded
+      if (!collection.requests) return
+
+      const requestIndex = collection.requests.findIndex(
+        (req) => req.id === dragedRequestID
+      )
+      const destinationIndex = collection.requests.findIndex(
+        (req) => req.id === destinationRequestID
+      )
+
+      if (requestIndex === -1) return
+
+      this.reorderItems(collection.requests, requestIndex, destinationIndex)
+    }
+
+    this.collections$.next(tree)
+  }
+
+  public updateCollectionOrder = (
+    collectionID: string,
+    destinationCollectionID: string | null
+  ) => {
+    const tree = this.collections$.value
+
+    // If the destination collection is null, then it is the last collection in the tree
+    if (destinationCollectionID === null) {
+      const collLast = findParentOfColl(tree, collectionID)
+      if (collLast && collLast.children) {
+        const collectionIndex = collLast.children.findIndex(
+          (coll) => coll.id === collectionID
+        )
+
+        // reorder the collection to the end of the collections
+        collLast.children.push(collLast.children.splice(collectionIndex, 1)[0])
+      } else {
+        const collectionIndex = tree.findIndex(
+          (coll) => coll.id === collectionID
+        )
+
+        // If the collection index is not found, don't update
+        if (collectionIndex === -1) return
+
+        // reorder the collection to the end of the collections in the root
+        tree.push(tree.splice(collectionIndex, 1)[0])
+      }
+    } else {
+      // Find collection in tree
+      const coll = findParentOfColl(tree, destinationCollectionID)
+
+      // If the collection has a parent collection and check if it has children
+      if (coll && coll.children) {
+        const collectionIndex = coll.children.findIndex(
+          (coll) => coll.id === collectionID
+        )
+
+        const destinationIndex = coll.children.findIndex(
+          (coll) => coll.id === destinationCollectionID
+        )
+
+        // If the collection index is not found, don't update
+        if (collectionIndex === -1) return
+
+        this.reorderItems(coll.children, collectionIndex, destinationIndex)
+      } else {
+        // If the collection has no parent collection, it is a root collection
+        const collectionIndex = tree.findIndex(
+          (coll) => coll.id === collectionID
+        )
+
+        const destinationIndex = tree.findIndex(
+          (coll) => coll.id === destinationCollectionID
+        )
+
+        // If the collection index is not found, don't update
+        if (collectionIndex === -1) return
+
+        this.reorderItems(tree, collectionIndex, destinationIndex)
+      }
+    }
+
+    this.collections$.next(tree)
+  }
+
   private registerSubscriptions() {
     if (!this.teamID) return
 
@@ -480,6 +705,7 @@ export default class NewTeamCollectionAdapter {
           children: null,
           requests: null,
           title: result.right.teamCollectionAdded.title,
+          data: result.right.teamCollectionAdded.data ?? null,
         },
         result.right.teamCollectionAdded.parent?.id ?? null
       )
@@ -502,6 +728,7 @@ export default class NewTeamCollectionAdapter {
       this.updateCollection({
         id: result.right.teamCollectionUpdated.id,
         title: result.right.teamCollectionUpdated.title,
+        data: result.right.teamCollectionUpdated.data,
       })
     })
 
@@ -575,7 +802,7 @@ export default class NewTeamCollectionAdapter {
       },
     })
 
-    this.teamRequestUpdatedSub = teamReqDeleted
+    this.teamRequestDeletedSub = teamReqDeleted
     this.teamRequestDeleted$ = teamReqDeleted$.subscribe((result) => {
       if (E.isLeft(result))
         throw new Error(
@@ -584,6 +811,189 @@ export default class NewTeamCollectionAdapter {
 
       this.removeRequest(result.right.teamRequestDeleted)
     })
+
+    const [teamRequestMoved$, teamRequestMoved] = runGQLSubscription({
+      query: TeamRequestMovedDocument,
+      variables: {
+        teamID: this.teamID,
+      },
+    })
+
+    this.teamRequestMovedSub = teamRequestMoved
+    this.teamRequestMoved$ = teamRequestMoved$.subscribe((result) => {
+      if (E.isLeft(result))
+        throw new Error(
+          `Team Request Move Error ${JSON.stringify(result.left)}`
+        )
+
+      const { requestMoved } = result.right
+
+      const request = {
+        id: requestMoved.id,
+        collectionID: requestMoved.collectionID,
+        title: requestMoved.title,
+        request: JSON.parse(requestMoved.request),
+      }
+
+      this.moveRequest(request)
+    })
+
+    const [teamCollectionMoved$, teamCollectionMoved] = runGQLSubscription({
+      query: TeamCollectionMovedDocument,
+      variables: {
+        teamID: this.teamID,
+      },
+    })
+
+    this.teamCollectionMovedSub = teamCollectionMoved
+    this.teamCollectionMoved$ = teamCollectionMoved$.subscribe((result) => {
+      if (E.isLeft(result))
+        throw new Error(
+          `Team Collection Move Error ${JSON.stringify(result.left)}`
+        )
+
+      const { teamCollectionMoved } = result.right
+      const { id, parent, title, data } = teamCollectionMoved
+
+      const parentID = parent?.id ?? null
+
+      this.moveCollection(id, parentID, title, data)
+    })
+
+    const [teamRequestOrderUpdated$, teamRequestOrderUpdated] =
+      runGQLSubscription({
+        query: TeamRequestOrderUpdatedDocument,
+        variables: {
+          teamID: this.teamID,
+        },
+      })
+
+    this.teamRequestOrderUpdatedSub = teamRequestOrderUpdated
+    this.teamRequestOrderUpdated$ = teamRequestOrderUpdated$.subscribe(
+      (result) => {
+        if (E.isLeft(result))
+          throw new Error(
+            `Team Request Order Update Error ${JSON.stringify(result.left)}`
+          )
+
+        const { requestOrderUpdated } = result.right
+        const { request } = requestOrderUpdated
+        const { nextRequest } = requestOrderUpdated
+
+        this.updateRequestOrder(
+          request.id,
+          nextRequest ? nextRequest.id : null,
+          nextRequest ? nextRequest.collectionID : request.collectionID
+        )
+      }
+    )
+
+    const [teamCollectionOrderUpdated$, teamCollectionOrderUpdated] =
+      runGQLSubscription({
+        query: TeamCollectionOrderUpdatedDocument,
+        variables: {
+          teamID: this.teamID,
+        },
+      })
+
+    this.teamCollectionOrderUpdatedSub = teamCollectionOrderUpdated
+    this.teamCollectionOrderUpdated$ = teamCollectionOrderUpdated$.subscribe(
+      (result) => {
+        if (E.isLeft(result))
+          throw new Error(
+            `Team Collection Order Update Error ${JSON.stringify(result.left)}`
+          )
+
+        const { collectionOrderUpdated } = result.right
+        const { collection } = collectionOrderUpdated
+        const { nextCollection } = collectionOrderUpdated
+
+        this.updateCollectionOrder(
+          collection.id,
+          nextCollection ? nextCollection.id : null
+        )
+      }
+    )
+  }
+
+  private async getCollectionChildren(
+    collection: TeamCollection
+  ): Promise<TeamCollection[]> {
+    const collections: TeamCollection[] = []
+
+    while (true) {
+      const data = await runGQLQuery({
+        query: GetCollectionChildrenDocument,
+        variables: {
+          collectionID: collection.id,
+          cursor:
+            collections.length > 0
+              ? collections[collections.length - 1].id
+              : undefined,
+        },
+      })
+
+      if (E.isLeft(data)) {
+        throw new Error(
+          `Child Collection Fetch Error for ${collection.id}: ${data.left}`
+        )
+      }
+
+      collections.push(
+        ...data.right.collection!.children.map(
+          (el) =>
+            <TeamCollection>{
+              id: el.id,
+              title: el.title,
+              data: el.data,
+              children: null,
+              requests: null,
+            }
+        )
+      )
+
+      if (data.right.collection!.children.length !== TEAMS_BACKEND_PAGE_SIZE)
+        break
+    }
+
+    return collections
+  }
+
+  private async getCollectionRequests(
+    collection: TeamCollection
+  ): Promise<TeamRequest[]> {
+    const requests: TeamRequest[] = []
+
+    while (true) {
+      const data = await runGQLQuery({
+        query: GetCollectionRequestsDocument,
+        variables: {
+          collectionID: collection.id,
+          cursor:
+            requests.length > 0 ? requests[requests.length - 1].id : undefined,
+        },
+      })
+
+      if (E.isLeft(data)) {
+        throw new Error(`Child Request Fetch Error for ${data}: ${data.left}`)
+      }
+
+      requests.push(
+        ...data.right.requestsInCollection.map<TeamRequest>((el) => {
+          return {
+            id: el.id,
+            collectionID: collection.id,
+            title: el.title,
+            request: translateToNewRequest(JSON.parse(el.request)),
+          }
+        })
+      )
+
+      if (data.right.requestsInCollection.length !== TEAMS_BACKEND_PAGE_SIZE)
+        break
+    }
+
+    return requests
   }
 
   /**
@@ -602,99 +1012,204 @@ export default class NewTeamCollectionAdapter {
 
     if (!collection) return
 
-    if (collection.children != null) return
-
-    const collections: TeamCollection[] = []
+    if (collection.children !== null) return
 
     this.loadingCollections$.next([
       ...this.loadingCollections$.getValue(),
       collectionID,
     ])
 
-    while (true) {
-      const data = await runGQLQuery({
-        query: GetCollectionChildrenDocument,
-        variables: {
-          collectionID,
-          cursor:
-            collections.length > 0
-              ? collections[collections.length - 1].id
-              : undefined,
-        },
-      })
+    try {
+      const [collections, requests] = await Promise.all([
+        this.getCollectionChildren(collection),
+        this.getCollectionRequests(collection),
+      ])
 
-      if (E.isLeft(data)) {
-        this.loadingCollections$.next(
-          this.loadingCollections$.getValue().filter((x) => x !== collectionID)
-        )
+      collection.children = collections
+      collection.requests = requests
 
-        throw new Error(
-          `Child Collection Fetch Error for ${collectionID}: ${data.left}`
-        )
-      }
+      // Add to the entity ids set
+      collections.forEach((coll) => this.entityIDs.add(`collection-${coll.id}`))
+      requests.forEach((req) => this.entityIDs.add(`request-${req.id}`))
 
-      collections.push(
-        ...data.right.collection!.children.map(
-          (el) =>
-            <TeamCollection>{
-              id: el.id,
-              title: el.title,
-              children: null,
-              requests: null,
-            }
-        )
+      this.collections$.next(tree)
+    } finally {
+      this.loadingCollections$.next(
+        this.loadingCollections$.getValue().filter((x) => x !== collectionID)
       )
+    }
+  }
 
-      if (data.right.collection!.children.length !== TEAMS_BACKEND_PAGE_SIZE)
-        break
+  private getCurrentValue = (
+    env: HoppCollectionVariable,
+    varIndex: number,
+    collectionID: string
+  ) => {
+    if (env && env.secret) {
+      return this.secretEnvironmentService.getSecretEnvironmentVariable(
+        collectionID,
+        varIndex
+      )?.value
+    }
+    return this.currentEnvironmentValueService.getEnvironmentVariable(
+      collectionID,
+      varIndex
+    )?.currentValue
+  }
+
+  /**
+   * This function populates the values of the variables with the current values or secrets.
+   * @param variables Variables to populate
+   * @returns Populated variables with current values or secrets
+   */
+  private populateValues(
+    variables: HoppCollectionVariable[],
+    parentID: string
+  ) {
+    return variables.map((v, index) => ({
+      ...v,
+      currentValue: this.getCurrentValue(v, index, parentID) ?? v.currentValue,
+    }))
+  }
+
+  /**
+   * Used to obtain the inherited auth and headers for a given folder path, used for both REST and GraphQL team collections
+   * @param folderPath the path of the folder to cascade the auth from
+   * @returns the inherited auth and headers for the given folder path
+   */
+  public cascadeParentCollectionForProperties(folderPath: string) {
+    let auth: HoppInheritedProperty["auth"] = {
+      parentID: folderPath ?? "",
+      parentName: "",
+      inheritedAuth: {
+        authType: "none",
+        authActive: true,
+      },
+    }
+    const headers: HoppInheritedProperty["headers"] = []
+
+    const variables: HoppInheritedProperty["variables"] = []
+
+    const scripts: HoppInheritedProperty["scripts"] = []
+
+    if (!folderPath) return { auth, headers, variables, scripts }
+
+    const path = folderPath.split("/")
+
+    // Check if the path is empty or invalid
+    if (!path || path.length === 0) {
+      console.error("Invalid path:", folderPath)
+      return { auth, headers, variables, scripts }
     }
 
-    const requests: TeamRequest[] = []
+    // Loop through the path and get the last parent folder with authType other than 'inherit'
+    for (let i = 0; i < path.length; i++) {
+      const parentFolder = findCollInTree(this.collections$.value, path[i])
 
-    while (true) {
-      const data = await runGQLQuery({
-        query: GetCollectionRequestsDocument,
-        variables: {
-          collectionID,
-          cursor:
-            requests.length > 0 ? requests[requests.length - 1].id : undefined,
-        },
-      })
-
-      if (E.isLeft(data)) {
-        this.loadingCollections$.next(
-          this.loadingCollections$.getValue().filter((x) => x !== collectionID)
-        )
-
-        throw new Error(`Child Request Fetch Error for ${data}: ${data.left}`)
+      // Check if parentFolder is undefined or null
+      if (!parentFolder) {
+        console.error("Parent folder not found for path:", path)
+        return { auth, headers, variables, scripts }
       }
 
-      requests.push(
-        ...data.right.requestsInCollection.map<TeamRequest>((el) => {
-          return {
-            id: el.id,
-            collectionID,
-            title: el.title,
-            request: translateToNewRequest(JSON.parse(el.request)),
+      const data: Partial<CollectionDataProps> = parentFolder.data
+        ? JSON.parse(parentFolder.data)
+        : {}
+
+      if (!data.auth) {
+        data.auth = {
+          authType: "inherit",
+          authActive: true,
+        }
+        auth.parentID = path.slice(0, i + 1).join("/")
+        auth.parentName = parentFolder.title
+      }
+
+      if (!data.headers) data.headers = []
+
+      if (!data.variables) data.variables = []
+
+      const parentFolderAuth = data.auth
+      const parentFolderHeaders = data.headers
+      const parentFolderVariables = data.variables
+      const parentFolderPreRequestScript = data.preRequestScript ?? ""
+      const parentFolderTestScript = data.testScript ?? ""
+
+      if (
+        parentFolderAuth?.authType === "inherit" &&
+        path.slice(0, i + 1).length === 1
+      ) {
+        auth = {
+          parentID: path.slice(0, i + 1).join("/"),
+          parentName: parentFolder.title,
+          inheritedAuth: auth.inheritedAuth,
+        }
+      }
+
+      if (parentFolderAuth?.authType !== "inherit") {
+        auth = {
+          parentID: path.slice(0, i + 1).join("/"),
+          parentName: parentFolder.title,
+          inheritedAuth: parentFolderAuth,
+        }
+      }
+
+      // Update headers, overwriting duplicates by key
+      if (parentFolderHeaders) {
+        const activeHeaders = parentFolderHeaders.filter((h) => h.active)
+        activeHeaders.forEach((header) => {
+          const index = headers.findIndex(
+            (h) => h.inheritedHeader?.key === header.key
+          )
+          const currentPath = path.slice(0, i + 1).join("/")
+          if (index !== -1) {
+            // Replace the existing header with the same key
+            headers[index] = {
+              parentID: currentPath,
+              parentName: parentFolder.title,
+              inheritedHeader: header,
+            }
+          } else {
+            headers.push({
+              parentID: currentPath,
+              parentName: parentFolder.title,
+              inheritedHeader: header,
+            })
           }
         })
-      )
+      }
 
-      if (data.right.requestsInCollection.length !== TEAMS_BACKEND_PAGE_SIZE)
-        break
+      // Update variables, overwriting duplicates by key
+      if (parentFolderVariables) {
+        const currentPath = [...path.slice(0, i + 1)].join("/")
+
+        variables.push({
+          parentPath: path.slice(0, i + 1).join("/"),
+          parentID: parentFolder.id ?? currentPath,
+          parentName: parentFolder.title,
+          inheritedVariables: this.populateValues(
+            parentFolderVariables,
+            parentFolder.id ?? currentPath
+          ),
+        })
+      }
+
+      // Update scripts
+      if (
+        hasActualScript(parentFolderPreRequestScript) ||
+        hasActualScript(parentFolderTestScript)
+      ) {
+        const currentPath = [...path.slice(0, i + 1)].join("/")
+
+        scripts.push({
+          parentID: parentFolder.id ?? currentPath,
+          parentName: parentFolder.title,
+          preRequestScript: parentFolderPreRequestScript,
+          testScript: parentFolderTestScript,
+        })
+      }
     }
 
-    collection.children = collections
-    collection.requests = requests
-
-    // Add to the entity ids set
-    collections.forEach((coll) => this.entityIDs.add(`collection-${coll.id}`))
-    requests.forEach((req) => this.entityIDs.add(`request-${req.id}`))
-
-    this.loadingCollections$.next(
-      this.loadingCollections$.getValue().filter((x) => x !== collectionID)
-    )
-
-    this.collections$.next(tree)
+    return { auth, headers, variables, scripts }
   }
 }

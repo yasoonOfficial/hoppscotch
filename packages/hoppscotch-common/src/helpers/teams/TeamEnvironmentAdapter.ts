@@ -10,11 +10,24 @@ import {
   TeamEnvironmentUpdatedDocument,
 } from "../backend/graphql"
 import { TeamEnvironment } from "./TeamEnvironment"
+import {
+  Environment,
+  EnvironmentSchemaVersion,
+  translateToNewEnvironmentVariables,
+} from "@hoppscotch/data"
 
+type EntityType = "environment"
+type EntityID = `${EntityType}-${string}`
 export default class TeamEnvironmentAdapter {
   error$: BehaviorSubject<GQLError<string> | null>
   loading$: BehaviorSubject<boolean>
   teamEnvironmentList$: BehaviorSubject<TeamEnvironment[]>
+
+  /**
+   * Stores the entity (environments) ids of all the loaded entities.
+   * Used for preventing duplication of data which definitely is not possible (duplication due to network problems etc.)
+   */
+  private entityIDs: Set<EntityID>
 
   private isDispose: boolean
 
@@ -32,9 +45,12 @@ export default class TeamEnvironmentAdapter {
     this.teamEnvironmentList$ = new BehaviorSubject<TeamEnvironment[]>([])
     this.isDispose = true
 
+    this.entityIDs = new Set()
+
     this.teamEnvironmentCreated$ = null
     this.teamEnvironmentDeleted$ = null
     this.teamEnvironmentUpdated$ = null
+
     this.teamEnvironmentCreatedSub = null
     this.teamEnvironmentDeletedSub = null
     this.teamEnvironmentUpdatedSub = null
@@ -46,6 +62,7 @@ export default class TeamEnvironmentAdapter {
     this.teamEnvironmentCreated$?.unsubscribe()
     this.teamEnvironmentDeleted$?.unsubscribe()
     this.teamEnvironmentUpdated$?.unsubscribe()
+
     this.teamEnvironmentCreatedSub?.unsubscribe()
     this.teamEnvironmentDeletedSub?.unsubscribe()
     this.teamEnvironmentUpdatedSub?.unsubscribe()
@@ -55,6 +72,8 @@ export default class TeamEnvironmentAdapter {
     this.teamID = newTeamID
     this.teamEnvironmentList$.next([])
     this.loading$.next(false)
+
+    this.entityIDs.clear()
 
     this.unsubscribeSubscriptions()
 
@@ -96,21 +115,36 @@ export default class TeamEnvironmentAdapter {
       throw new Error(`Failed fetching team environments: ${result.left}`)
     }
 
-    if (result.right.team !== undefined && result.right.team !== null) {
+    if (result.right.team) {
       results.push(
-        ...result.right.team.teamEnvironments.map(
-          (x) =>
-            <TeamEnvironment>{
-              id: x.id,
-              teamID: x.teamID,
-              environment: {
-                name: x.name,
-                variables: JSON.parse(x.variables),
-              },
-            }
-        )
+        ...result.right.team.teamEnvironments.map((x) => {
+          // Keep the environment structure consistent with the new schema
+          const environment = <Environment>{
+            v: EnvironmentSchemaVersion,
+            id: x.id,
+            name: x.name,
+            variables: JSON.parse(x.variables).map(
+              (variable: Environment["variables"][number]) =>
+                translateToNewEnvironmentVariables(variable)
+            ),
+          }
+
+          const parsedEnvironment = Environment.safeParse(environment)
+
+          return <TeamEnvironment>{
+            id: x.id,
+            teamID: x.teamID,
+            environment:
+              parsedEnvironment.type === "ok"
+                ? parsedEnvironment.value
+                : environment,
+          }
+        })
       )
     }
+
+    // Add all the environments to the entity ids list
+    results.forEach((env) => this.entityIDs.add(`environment-${env.id}`))
 
     this.teamEnvironmentList$.next(results)
 
@@ -118,9 +152,15 @@ export default class TeamEnvironmentAdapter {
   }
 
   private createNewTeamEnvironment(newEnvironment: TeamEnvironment) {
+    // Check if we have it already in the entity tree, if so, we don't need it again
+    if (this.entityIDs.has(`environment-${newEnvironment.id}`)) return
+
     const teamEnvironments = this.teamEnvironmentList$.value
 
     teamEnvironments.push(newEnvironment)
+
+    // Add to entity ids set
+    this.entityIDs.add(`environment-${newEnvironment.id}`)
 
     this.teamEnvironmentList$.next(teamEnvironments)
   }
@@ -129,7 +169,7 @@ export default class TeamEnvironmentAdapter {
     const teamEnvironments = this.teamEnvironmentList$.value.filter(
       ({ id }) => id !== envId
     )
-
+    this.entityIDs.delete(`environment-${envId}`)
     this.teamEnvironmentList$.next(teamEnvironments)
   }
 
@@ -173,6 +213,8 @@ export default class TeamEnvironmentAdapter {
                 id: x.id,
                 teamID: x.teamID,
                 environment: {
+                  v: 2,
+                  id: x.id,
                   name: x.name,
                   variables: JSON.parse(x.variables),
                 },
@@ -226,6 +268,8 @@ export default class TeamEnvironmentAdapter {
                 id: x.id,
                 teamID: x.teamID,
                 environment: {
+                  v: 2,
+                  id: x.id,
                   name: x.name,
                   variables: JSON.parse(x.variables),
                 },

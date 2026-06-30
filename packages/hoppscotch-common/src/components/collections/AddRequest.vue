@@ -3,55 +3,53 @@
     v-if="show"
     dialog
     :title="t('request.new')"
-    @close="$emit('hide-modal')"
+    @close="hideModal"
   >
     <template #body>
-      <div class="flex flex-col">
-        <input
-          id="selectLabelAddRequest"
-          v-model="name"
-          v-focus
-          class="input floating-input"
+      <div class="flex gap-1">
+        <HoppSmartInput
+          v-model="editingName"
+          class="flex-grow"
           placeholder=" "
-          type="text"
-          autocomplete="off"
-          @keyup.enter="addRequest"
+          :label="t('action.label')"
+          input-styles="floating-input"
+          @submit="addRequest"
         />
-        <label for="selectLabelAddRequest">{{ t("action.label") }}</label>
       </div>
     </template>
     <template #footer>
-      <span class="flex space-x-2">
-        <HoppButtonPrimary
-          :label="t('action.save')"
-          :loading="loadingState"
-          outline
-          @click="addRequest"
-        />
-        <HoppButtonSecondary
-          :label="t('action.cancel')"
-          outline
-          filled
-          @click="hideModal"
-        />
-      </span>
+      <div class="flex justify-between items-center w-full">
+        <div class="flex space-x-2">
+          <HoppButtonPrimary
+            :label="t('action.save')"
+            :loading="loadingState"
+            outline
+            @click="addRequest"
+          />
+          <HoppButtonSecondary
+            :label="t('action.cancel')"
+            outline
+            filled
+            @click="hideModal"
+          />
+        </div>
+      </div>
     </template>
   </HoppSmartModal>
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from "vue"
 import { useI18n } from "@composables/i18n"
 import { useToast } from "@composables/toast"
-import { getRESTRequest } from "~/newstore/RESTSession"
+import { ref } from "vue"
 
 const toast = useToast()
 const t = useI18n()
 
 const props = withDefaults(
   defineProps<{
-    show: boolean
-    loadingState: boolean
+    show?: boolean
+    loadingState?: boolean
   }>(),
   {
     show: false,
@@ -64,23 +62,19 @@ const emit = defineEmits<{
   (event: "add-request", name: string): void
 }>()
 
-const name = ref("")
-
-watch(
-  () => props.show,
-  (show) => {
-    if (show) {
-      name.value = getRESTRequest().name
-    }
-  }
-)
+const editingName = ref("")
 
 const addRequest = () => {
-  if (name.value.trim() === "") {
+  if (props.loadingState) {
+    return
+  }
+
+  if (editingName.value.trim() === "") {
     toast.error(`${t("error.empty_req_name")}`)
     return
   }
-  emit("add-request", name.value)
+
+  emit("add-request", editingName.value)
 }
 
 const hideModal = () => {

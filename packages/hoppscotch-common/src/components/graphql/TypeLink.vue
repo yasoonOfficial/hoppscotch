@@ -1,44 +1,48 @@
 <template>
-  <span
-    :class="isScalar ? 'text-secondaryLight' : 'cursor-pointer text-accent'"
-    @click="jumpToType"
-  >
-    {{ typeString }}
-  </span>
+  <template v-if="type">
+    <component :is="renderedComponent" />
+  </template>
 </template>
 
-<script lang="ts">
-import { defineComponent } from "vue"
-import { GraphQLScalarType } from "graphql"
+<script setup lang="ts">
+import { GraphQLNamedType, GraphQLType } from "graphql"
+import { computed, h } from "vue"
+import { renderType, useExplorer } from "~/helpers/graphql/explorer"
 
-export default defineComponent({
-  props: {
-    // eslint-disable-next-line vue/require-default-prop
-    gqlType: null,
-    // (typeName: string) => void
-    // eslint-disable-next-line vue/require-default-prop
-    jumpTypeCallback: Function,
-  },
+const props = defineProps<{
+  type: GraphQLType
+  clickable?: boolean
+  readonly?: boolean
+  isHeading?: boolean
+}>()
 
-  computed: {
-    typeString() {
-      return `${this.gqlType}`
-    },
-    isScalar() {
-      return this.resolveRootType(this.gqlType) instanceof GraphQLScalarType
-    },
-  },
+const { push } = useExplorer()
 
-  methods: {
-    jumpToType() {
-      if (this.isScalar) return
-      this.jumpTypeCallback(this.gqlType)
-    },
-    resolveRootType(type) {
-      let t = type
-      while (t.ofType != null) t = t.ofType
-      return t
-    },
-  },
+const handleTypeClick = (event: MouseEvent, namedType: GraphQLNamedType) => {
+  event.preventDefault()
+  push({ name: namedType.name, def: namedType, readonly: props.readonly })
+}
+
+/**
+ * Generates the rendered HTML for the GraphQL type.
+ */
+const renderedComponent = computed(() => {
+  if (!props.type) return ""
+
+  return renderType(props.type, (namedType: GraphQLNamedType) => {
+    return h(
+      "span",
+      {
+        class: `hopp-doc-explorer-type-name ${
+          props.isHeading ? "!text-lg !font-bold" : ""
+        } 
+        ${props.clickable ? "cursor-pointer hover:underline" : ""}  
+        `,
+        onClick: (event: MouseEvent) =>
+          props.clickable ? handleTypeClick(event, namedType) : undefined,
+      },
+      namedType.name
+    )
+  })
 })
 </script>

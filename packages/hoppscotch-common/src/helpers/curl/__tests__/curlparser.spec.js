@@ -1,6 +1,7 @@
 // @ts-check
 // ^^^ Enables Type Checking by the TypeScript compiler
 
+import { describe, expect, test } from "vitest"
 import { makeRESTRequest, rawKeyValueEntriesToString } from "@hoppscotch/data"
 import { parseCurlToHoppRESTReq } from ".."
 
@@ -15,9 +16,9 @@ const samples = [
     `,
     response: makeRESTRequest({
       method: "GET",
-      name: "Untitled request",
+      name: "Untitled",
       endpoint: "https://echo.hoppscotch.io/",
-      auth: { authType: "none", authActive: true },
+      auth: { authType: "inherit", authActive: true },
       body: {
         contentType: "application/x-www-form-urlencoded",
         body: rawKeyValueEntriesToString([
@@ -37,6 +38,9 @@ const samples = [
       params: [],
       preRequestScript: "",
       testScript: "",
+      requestVariables: [],
+      responses: {},
+      description: null,
     }),
   },
   {
@@ -55,7 +59,7 @@ const samples = [
     `,
     response: makeRESTRequest({
       method: "PUT",
-      name: "Untitled request",
+      name: "Untitled",
       endpoint: "http://127.0.0.1:8000/api/admin/crm/brand/4",
       auth: {
         authType: "basic",
@@ -110,45 +114,54 @@ const samples = [
           key: "User-Agent",
           value:
             "Mozilla/5.0 (X11; Linux x86_64; rv:78.0) Gecko/20100101 Firefox/78.0",
+          description: "",
         },
         {
           active: true,
           key: "Accept",
           value: "application/json, text/plain, */*",
+          description: "",
         },
         {
           active: true,
           key: "Accept-Language",
           value: "en",
+          description: "",
         },
         {
           active: true,
           key: "Origin",
           value: "http://localhost:3012",
+          description: "",
         },
         {
           active: true,
           key: "Connection",
           value: "keep-alive",
+          description: "",
         },
         {
           active: true,
           key: "Referer",
           value: "http://localhost:3012/crm/company/4",
+          description: "",
         },
       ],
       params: [],
       preRequestScript: "",
       testScript: "",
+      requestVariables: [],
+      responses: {},
+      description: null,
     }),
   },
   {
     command: `curl google.com`,
     response: makeRESTRequest({
       method: "GET",
-      name: "Untitled request",
+      name: "Untitled",
       endpoint: "https://google.com/",
-      auth: { authType: "none", authActive: true },
+      auth: { authType: "inherit", authActive: true },
       body: {
         contentType: null,
         body: null,
@@ -157,15 +170,18 @@ const samples = [
       params: [],
       preRequestScript: "",
       testScript: "",
+      requestVariables: [],
+      responses: {},
+      description: null,
     }),
   },
   {
     command: `curl -X POST -d '{"foo":"bar"}' http://localhost:1111/hello/world/?bar=baz&buzz`,
     response: makeRESTRequest({
       method: "POST",
-      name: "Untitled request",
+      name: "Untitled",
       endpoint: "http://localhost:1111/hello/world/?buzz",
-      auth: { authType: "none", authActive: true },
+      auth: { authType: "inherit", authActive: true },
       body: {
         contentType: "application/json",
         body: `{\n  "foo": "bar"\n}`,
@@ -176,19 +192,23 @@ const samples = [
           active: true,
           key: "bar",
           value: "baz",
+          description: "",
         },
       ],
       preRequestScript: "",
       testScript: "",
+      requestVariables: [],
+      responses: {},
+      description: null,
     }),
   },
   {
     command: `curl --get -d "tool=curl" -d "age=old" https://example.com`,
     response: makeRESTRequest({
       method: "GET",
-      name: "Untitled request",
+      name: "Untitled",
       endpoint: "https://example.com/",
-      auth: { authType: "none", authActive: true },
+      auth: { authType: "inherit", authActive: true },
       body: {
         contentType: null,
         body: null,
@@ -199,24 +219,29 @@ const samples = [
           active: true,
           key: "tool",
           value: "curl",
+          description: "",
         },
         {
           active: true,
           key: "age",
           value: "old",
+          description: "",
         },
       ],
       preRequestScript: "",
       testScript: "",
+      requestVariables: [],
+      responses: {},
+      description: null,
     }),
   },
   {
     command: `curl -F hello=hello2 -F hello3=@hello4.txt bing.com`,
     response: makeRESTRequest({
       method: "POST",
-      name: "Untitled request",
+      name: "Untitled",
       endpoint: "https://bing.com/",
-      auth: { authType: "none", authActive: true },
+      auth: { authType: "inherit", authActive: true },
       body: {
         contentType: "multipart/form-data",
         body: [
@@ -238,6 +263,9 @@ const samples = [
       params: [],
       preRequestScript: "",
       testScript: "",
+      requestVariables: [],
+      responses: {},
+      description: null,
     }),
   },
   {
@@ -245,7 +273,7 @@ const samples = [
       "curl -X GET localhost -H 'Accept: application/json' --user root:toor",
     response: makeRESTRequest({
       method: "GET",
-      name: "Untitled request",
+      name: "Untitled",
       endpoint: "http://localhost/",
       auth: {
         authType: "basic",
@@ -263,10 +291,14 @@ const samples = [
           active: true,
           key: "Accept",
           value: "application/json",
+          description: "",
         },
       ],
       preRequestScript: "",
       testScript: "",
+      requestVariables: [],
+      responses: {},
+      description: null,
     }),
   },
   {
@@ -274,7 +306,7 @@ const samples = [
       "curl -X GET localhost --header 'Authorization: Basic dXNlcjpwYXNz'",
     response: makeRESTRequest({
       method: "GET",
-      name: "Untitled request",
+      name: "Untitled",
       endpoint: "http://localhost/",
       auth: {
         authType: "basic",
@@ -287,9 +319,19 @@ const samples = [
         body: null,
       },
       params: [],
-      headers: [],
+      headers: [
+        {
+          active: true,
+          key: "Authorization",
+          value: "Basic dXNlcjpwYXNz",
+          description: "",
+        },
+      ],
       preRequestScript: "",
       testScript: "",
+      requestVariables: [],
+      responses: {},
+      description: null,
     }),
   },
   {
@@ -297,10 +339,10 @@ const samples = [
       "curl -X GET localhost:9900 --header 'Authorization: Basic 77898dXNlcjpwYXNz'",
     response: makeRESTRequest({
       method: "GET",
-      name: "Untitled request",
+      name: "Untitled",
       endpoint: "http://localhost:9900/",
       auth: {
-        authType: "none",
+        authType: "inherit",
         authActive: true,
       },
       body: {
@@ -308,9 +350,19 @@ const samples = [
         body: null,
       },
       params: [],
-      headers: [],
+      headers: [
+        {
+          active: true,
+          key: "Authorization",
+          value: "Basic 77898dXNlcjpwYXNz",
+          description: "",
+        },
+      ],
       preRequestScript: "",
       testScript: "",
+      requestVariables: [],
+      responses: {},
+      description: null,
     }),
   },
   {
@@ -318,7 +370,7 @@ const samples = [
       "curl -X GET localhost --header 'Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c'",
     response: makeRESTRequest({
       method: "GET",
-      name: "Untitled request",
+      name: "Untitled",
       endpoint: "http://localhost/",
       auth: {
         authType: "bearer",
@@ -331,20 +383,31 @@ const samples = [
         body: null,
       },
       params: [],
-      headers: [],
+      headers: [
+        {
+          active: true,
+          key: "Authorization",
+          value:
+            "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c",
+          description: "",
+        },
+      ],
       preRequestScript: "",
       testScript: "",
+      requestVariables: [],
+      responses: {},
+      description: null,
     }),
   },
   {
     command: `curl --get -I -d "tool=curl" -d "platform=hoppscotch" -d"io" https://hoppscotch.io`,
     response: makeRESTRequest({
       method: "HEAD",
-      name: "Untitled request",
+      name: "Untitled",
       endpoint: "https://hoppscotch.io/?io",
       auth: {
         authActive: true,
-        authType: "none",
+        authType: "inherit",
       },
       body: {
         contentType: null,
@@ -355,16 +418,21 @@ const samples = [
           active: true,
           key: "tool",
           value: "curl",
+          description: "",
         },
         {
           active: true,
           key: "platform",
           value: "hoppscotch",
+          description: "",
         },
       ],
       headers: [],
       preRequestScript: "",
       testScript: "",
+      requestVariables: [],
+      responses: {},
+      description: null,
     }),
   },
   {
@@ -375,11 +443,11 @@ const samples = [
   --data $'------WebKitFormBoundaryj3oufpIISPa2DP7c\\r\\nContent-Disposition: form-data; name="EmailAddress"\\r\\n\\r\\ntest@test.com\\r\\n------WebKitFormBoundaryj3oufpIISPa2DP7c\\r\\nContent-Disposition: form-data; name="Entity"\\r\\n\\r\\n1\\r\\n------WebKitFormBoundaryj3oufpIISPa2DP7c--\\r\\n'`,
     response: makeRESTRequest({
       method: "POST",
-      name: "Untitled request",
+      name: "Untitled",
       endpoint: "https://someshadywebsite.com/questionable/path/?so",
       auth: {
         authActive: true,
-        authType: "none",
+        authType: "inherit",
       },
       body: {
         contentType: "multipart/form-data",
@@ -403,11 +471,13 @@ const samples = [
           active: true,
           key: "and",
           value: "params",
+          description: "",
         },
         {
           active: true,
           key: "stay",
           value: "tuned",
+          description: "",
         },
       ],
       headers: [
@@ -415,20 +485,26 @@ const samples = [
           active: true,
           key: "user-agent",
           value: "Mozilla/5.0",
+          description: "",
         },
         {
           active: true,
           key: "accept",
           value: "text/html",
+          description: "",
         },
         {
           active: true,
           key: "cookie",
           value: "cookie-cookie",
+          description: "",
         },
       ],
       preRequestScript: "",
       testScript: "",
+      requestVariables: [],
+      responses: {},
+      description: null,
     }),
   },
   {
@@ -436,11 +512,11 @@ const samples = [
       "curl localhost -H 'content-type: multipart/form-data; boundary=------------------------d74496d66958873e' --data '-----------------------------d74496d66958873e\\r\\nContent-Disposition: form-data; name=\"file\"; filename=\"test.txt\"\\r\\nContent-Type: text/plain\\r\\n\\r\\nHello World\\r\\n\\r\\n-----------------------------d74496d66958873e--\\r\\n'",
     response: makeRESTRequest({
       method: "POST",
-      name: "Untitled request",
+      name: "Untitled",
       endpoint: "http://localhost/",
       auth: {
         authActive: true,
-        authType: "none",
+        authType: "inherit",
       },
       body: {
         contentType: "multipart/form-data",
@@ -457,6 +533,9 @@ const samples = [
       headers: [],
       preRequestScript: "",
       testScript: "",
+      requestVariables: [],
+      responses: {},
+      description: null,
     }),
   },
   {
@@ -470,9 +549,9 @@ const samples = [
     --compressed`,
     response: makeRESTRequest({
       method: "GET",
-      name: "Untitled request",
+      name: "Untitled",
       endpoint: "https://hoppscotch.io/",
-      auth: { authType: "none", authActive: true },
+      auth: { authType: "inherit", authActive: true },
       body: {
         contentType: null,
         body: null,
@@ -483,37 +562,46 @@ const samples = [
           active: true,
           key: "authority",
           value: "hoppscotch.io",
+          description: "",
         },
         {
           active: true,
           key: "sec-ch-ua",
           value:
             '" Not A;Brand";v="99", "Chromium";v="98", "Google Chrome";v="98"',
+          description: "",
         },
         {
           active: true,
           key: "accept",
           value: "*/*",
+          description: "",
         },
         {
           active: true,
           key: "user-agent",
           value:
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/98.0.4758.102 Safari/537.36",
+          description: "",
         },
         {
           active: true,
           key: "sec-ch-ua-platform",
           value: '"Windows"',
+          description: "",
         },
         {
           active: true,
           key: "accept-language",
           value: "en-US,en;q=0.9,ml;q=0.8",
+          description: "",
         },
       ],
       preRequestScript: "",
       testScript: "",
+      requestVariables: [],
+      responses: {},
+      description: null,
     }),
   },
   {
@@ -525,9 +613,9 @@ const samples = [
     --data c=d`,
     response: makeRESTRequest({
       method: "GET",
-      name: "Untitled request",
+      name: "Untitled",
       endpoint: "https://echo.hoppscotch.io/",
-      auth: { authType: "none", authActive: true },
+      auth: { authType: "inherit", authActive: true },
       body: {
         contentType: "application/x-www-form-urlencoded",
         body: rawKeyValueEntriesToString([
@@ -548,6 +636,7 @@ const samples = [
           active: true,
           key: "hello",
           value: "there",
+          description: "",
         },
       ],
       headers: [
@@ -555,10 +644,14 @@ const samples = [
           active: true,
           key: "something",
           value: "other-thing",
+          description: "",
         },
       ],
       preRequestScript: "",
       testScript: "",
+      requestVariables: [],
+      responses: {},
+      description: null,
     }),
   },
   {
@@ -569,15 +662,16 @@ const samples = [
     --form a=b \
     --form c=d`,
     response: makeRESTRequest({
-      name: "Untitled request",
+      name: "Untitled",
       endpoint: "https://echo.hoppscotch.io/",
       method: "POST",
-      auth: { authType: "none", authActive: true },
+      auth: { authType: "inherit", authActive: true },
       headers: [
         {
           active: true,
           key: "something",
           value: "other-thing",
+          description: "",
         },
       ],
       body: {
@@ -602,33 +696,40 @@ const samples = [
           active: true,
           key: "hello",
           value: "there",
+          description: "",
         },
       ],
       preRequestScript: "",
       testScript: "",
+      requestVariables: [],
+      responses: {},
+      description: null,
     }),
   },
   {
     command: "curl 'muxueqz.top/skybook.html'",
     response: makeRESTRequest({
-      name: "Untitled request",
+      name: "Untitled",
       endpoint: "https://muxueqz.top/skybook.html",
       method: "GET",
-      auth: { authType: "none", authActive: true },
+      auth: { authType: "inherit", authActive: true },
       headers: [],
       body: { contentType: null, body: null },
       params: [],
       preRequestScript: "",
       testScript: "",
+      requestVariables: [],
+      responses: {},
+      description: null,
     }),
   },
   {
     command: "curl -F abcd=efghi",
     response: makeRESTRequest({
-      name: "Untitled request",
+      name: "Untitled",
       endpoint: "https://echo.hoppscotch.io/",
       method: "POST",
-      auth: { authType: "none", authActive: true },
+      auth: { authType: "inherit", authActive: true },
       headers: [],
       body: {
         contentType: "multipart/form-data",
@@ -644,15 +745,18 @@ const samples = [
       params: [],
       preRequestScript: "",
       testScript: "",
+      requestVariables: [],
+      responses: {},
+      description: null,
     }),
   },
   {
     command: "curl 127.0.0.1 -X custommethod",
     response: makeRESTRequest({
-      name: "Untitled request",
+      name: "Untitled",
       endpoint: "http://127.0.0.1/",
       method: "CUSTOMMETHOD",
-      auth: { authType: "none", authActive: true },
+      auth: { authType: "inherit", authActive: true },
       headers: [],
       body: {
         contentType: null,
@@ -661,20 +765,24 @@ const samples = [
       params: [],
       preRequestScript: "",
       testScript: "",
+      requestVariables: [],
+      responses: {},
+      description: null,
     }),
   },
   {
     command: "curl echo.hoppscotch.io -A pinephone",
     response: makeRESTRequest({
-      name: "Untitled request",
+      name: "Untitled",
       endpoint: "https://echo.hoppscotch.io/",
       method: "GET",
-      auth: { authType: "none", authActive: true },
+      auth: { authType: "inherit", authActive: true },
       headers: [
         {
           active: true,
           key: "User-Agent",
           value: "pinephone",
+          description: "",
         },
       ],
       body: {
@@ -684,15 +792,18 @@ const samples = [
       params: [],
       preRequestScript: "",
       testScript: "",
+      requestVariables: [],
+      responses: {},
+      description: null,
     }),
   },
   {
     command: "curl echo.hoppscotch.io -G",
     response: makeRESTRequest({
-      name: "Untitled request",
+      name: "Untitled",
       endpoint: "https://echo.hoppscotch.io/",
       method: "GET",
-      auth: { authType: "none", authActive: true },
+      auth: { authType: "inherit", authActive: true },
       headers: [],
       body: {
         contentType: null,
@@ -701,15 +812,18 @@ const samples = [
       params: [],
       preRequestScript: "",
       testScript: "",
+      requestVariables: [],
+      responses: {},
+      description: null,
     }),
   },
   {
     command: `curl --get -I -d "tool=hopp" https://example.org`,
     response: makeRESTRequest({
-      name: "Untitled request",
+      name: "Untitled",
       endpoint: "https://example.org/",
       method: "HEAD",
-      auth: { authType: "none", authActive: true },
+      auth: { authType: "inherit", authActive: true },
       headers: [],
       body: {
         contentType: null,
@@ -720,17 +834,21 @@ const samples = [
           active: true,
           key: "tool",
           value: "hopp",
+          description: "",
         },
       ],
       preRequestScript: "",
       testScript: "",
+      requestVariables: [],
+      responses: {},
+      description: null,
     }),
   },
   {
     command: `curl google.com -u userx`,
     response: makeRESTRequest({
       method: "GET",
-      name: "Untitled request",
+      name: "Untitled",
       endpoint: "https://google.com/",
       auth: {
         authType: "basic",
@@ -746,16 +864,19 @@ const samples = [
       headers: [],
       preRequestScript: "",
       testScript: "",
+      requestVariables: [],
+      responses: {},
+      description: null,
     }),
   },
   {
     command: `curl google.com -H "Authorization"`,
     response: makeRESTRequest({
       method: "GET",
-      name: "Untitled request",
+      name: "Untitled",
       endpoint: "https://google.com/",
       auth: {
-        authType: "none",
+        authType: "inherit",
         authActive: true,
       },
       body: {
@@ -766,6 +887,9 @@ const samples = [
       headers: [],
       preRequestScript: "",
       testScript: "",
+      requestVariables: [],
+      responses: {},
+      description: null,
     }),
   },
   {
@@ -773,10 +897,10 @@ const samples = [
   google.com -H "content-type: application/json"`,
     response: makeRESTRequest({
       method: "GET",
-      name: "Untitled request",
+      name: "Untitled",
       endpoint: "https://google.com/",
       auth: {
-        authType: "none",
+        authType: "inherit",
         authActive: true,
       },
       body: {
@@ -787,16 +911,19 @@ const samples = [
       headers: [],
       preRequestScript: "",
       testScript: "",
+      requestVariables: [],
+      responses: {},
+      description: null,
     }),
   },
   {
     command: `curl 192.168.0.24:8080/ping`,
     response: makeRESTRequest({
       method: "GET",
-      name: "Untitled request",
+      name: "Untitled",
       endpoint: "http://192.168.0.24:8080/ping",
       auth: {
-        authType: "none",
+        authType: "inherit",
         authActive: true,
       },
       body: {
@@ -807,16 +934,19 @@ const samples = [
       headers: [],
       preRequestScript: "",
       testScript: "",
+      requestVariables: [],
+      responses: {},
+      description: null,
     }),
   },
   {
     command: `curl https://example.com -d "alpha=beta&request_id=4"`,
     response: makeRESTRequest({
       method: "POST",
-      name: "Untitled request",
+      name: "Untitled",
       endpoint: "https://example.com/",
       auth: {
-        authType: "none",
+        authType: "inherit",
         authActive: true,
       },
       body: {
@@ -838,6 +968,93 @@ const samples = [
       headers: [],
       preRequestScript: "",
       testScript: "",
+      requestVariables: [],
+      responses: {},
+      description: null,
+    }),
+  },
+  {
+    command: `curl --location 'https://api.example.net/id/1164/requests' \
+    --header 'Accept: application/vnd.test-data.v2.1+json' \
+    --header 'Content-Type: application/x-www-form-urlencoded' \
+    --data-urlencode 'data={"type":"test","typeId":"101"}' \
+    --data-urlencode 'data2={"type":"test2","typeId":"123"}'`,
+    response: makeRESTRequest({
+      method: "POST",
+      name: "Untitled",
+      endpoint: "https://api.example.net/id/1164/requests",
+      auth: {
+        authType: "inherit",
+        authActive: true,
+      },
+      body: {
+        contentType: "application/x-www-form-urlencoded",
+        body: `data: {"type":"test","typeId":"101"}
+data2: {"type":"test2","typeId":"123"}`,
+      },
+      params: [],
+      headers: [
+        {
+          active: true,
+          key: "Accept",
+          value: "application/vnd.test-data.v2.1+json",
+          description: "",
+        },
+      ],
+      preRequestScript: "",
+      testScript: "",
+      requestVariables: [],
+      responses: {},
+      description: null,
+    }),
+  },
+  {
+    command: `curl --request GET \
+    --url https://echo.hoppscotch.io/ \
+    --header 'Authorization:Basic YXNkZmdoOjEyMzQ=' \
+    --header 'User-Agent:Mozilla/5.0 (X11; Linux x86_64; rv:78.0) Gecko/20100101 Firefox/78.0'
+    --header 'foo:bar'`,
+    response: makeRESTRequest({
+      method: "GET",
+      name: "Untitled",
+      endpoint: "https://echo.hoppscotch.io/",
+      auth: {
+        authType: "basic",
+        authActive: true,
+        username: "asdfgh",
+        password: "1234",
+      },
+      body: {
+        contentType: null,
+        body: null,
+      },
+      params: [],
+      headers: [
+        {
+          active: true,
+          key: "Authorization",
+          value: "Basic YXNkZmdoOjEyMzQ=",
+          description: "",
+        },
+        {
+          active: true,
+          key: "User-Agent",
+          value:
+            "Mozilla/5.0 (X11; Linux x86_64; rv:78.0) Gecko/20100101 Firefox/78.0",
+          description: "",
+        },
+        {
+          active: true,
+          key: "foo",
+          value: "bar",
+          description: "",
+        },
+      ],
+      preRequestScript: "",
+      testScript: "",
+      requestVariables: [],
+      responses: {},
+      description: null,
     }),
   },
 ]
@@ -845,7 +1062,27 @@ const samples = [
 describe("Parse curl command to Hopp REST Request", () => {
   for (const [i, { command, response }] of samples.entries()) {
     test(`for sample #${i + 1}:\n\n${command}`, () => {
-      expect(parseCurlToHoppRESTReq(command)).toEqual(response)
+      const actual = parseCurlToHoppRESTReq(command)
+
+      /**
+       * An object possibly carrying an internal reference id.
+       * @typedef {object} RefIdCarrier
+       * @property {unknown} [_ref_id]
+       */
+
+      /**
+       * @template {object} T
+       * @param {T & RefIdCarrier} obj
+       * @returns {Omit<T, "_ref_id">}
+       */
+      const stripRefId = (obj) => {
+        const clone = { ...obj }
+        delete clone._ref_id
+        return clone
+      }
+
+      // Strip off _ref_id added by makeRESTRequest for equality check because it is generated randomly
+      expect(stripRefId(actual)).toEqual(stripRefId(response))
     })
   }
 })
